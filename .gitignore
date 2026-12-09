@@ -1,0 +1,16 @@
+.quarto/
+
+# ignore environments
+.venv
+.conda
+
+# ignore pycache
+__pycache__/
+
+# For mac os users
+.DS_Store
+
+# Large raw file (over the GitHub limit); the .gz version is used instead
+data/raw/RoadTrafficAccidentLocations.csv
+
+*.quarto_ipynb

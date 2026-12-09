@@ -1,80 +1,65 @@
-# Introduction
+# Overview and Motivation
 
-## Project Goals
-Describe the main goals of the project, including the motivation behind the research and the key questions you aim to answer.
+## Introduction
 
-::: {.callout-tip}
-## Writing Tip: Make it Relevant
+Road accidents happen every day, but the circumstances in which they occur (the time, the road, the weather, the people involved) are not always the ones we imagine. Against this backdrop, our project aims to analyze injury-related road traffic accidents in the Canton of Geneva between 2023 and 2025 by combining official FEDRO accident records with hourly meteorological observations from MeteoSwiss. Bringing together three students from the Master's in Management program and one student from the Master's in Actuarial Science program, this study bridges behavioral analysis and public policy prevention with statistical risk modeling. Through exploratory data analysis, statistical hypothesis testing, and supervised classification models (logistic regression and random forest), our goal is to identify key risk patterns and evaluate whether accident severity can be predicted from observable road and incident characteristics.
 
-Connect your project to real-world actuarial or insurance problems. For example, if analyzing claim data, explain how your insights could improve risk assessment or pricing strategies.
-:::
+## Overview and Motivation
 
-## Research Questions
-- Question 1: ...
-- Question 2: ...
-- (Add as necessary)
+Road safety remains a pressing societal, public health, and economic challenge in Switzerland. According to the Federal Roads Office (FEDRO), while 214 people lost their lives on Swiss roads in 2025 (36 fewer than in 2024), the number of accidents resulting in serious injuries rose by 143 to reach 3,935 [@keystone2026]. Beyond the human toll, the Swiss Council for Accident Prevention (BPA) estimates that road traffic collisions generate approximately 4 billion CHF in direct and indirect annual costs nationwide [@grandconseil2025]. In the Canton of Geneva specifically, cantonal police recorded 1,206 injury-related accidents in 2025 up slightly from 1,199 in 2024 with vulnerable road users such as pedestrians, cyclists, and motorcyclists facing a disproportionately high risk of injury [@latele2026].
 
-::: {.callout-important}
-## Research Question Quality
+Understanding the drivers of road collisions is particularly critical given ongoing mobility and policy shifts in Geneva. Debates surrounding the generalization of 30 km/h speed limits, the rapid expansion of soft mobility (bicycles, e-bikes, and scooters) sharing dense urban infrastructure and nighttime street-lighting reductions all underscore the need for empirical, data-driven evidence. Evaluating how road infrastructure, temporal commuting cycles, user vulnerability, and meteorological conditions interact provides actionable insights for targeted prevention campaigns and evidence-based urban policy.
 
-Good research questions are:
+## Background
 
-- **Specific**: Clearly defined and focused
-- **Measurable**: Can be answered with data
-- **Relevant**: Connected to the project goals
-- **Feasible**: Can be addressed with available data and methods
-:::
+Our project combines three open datasets published by Swiss public institutions. The accident data comes from FEDRO and contains all police-recorded road accidents with injuries in Switzerland from 2011 to 2025. Each accident is classified as an accident with light injuries, severe injuries or fatalities, and described by its type, the type of road and the road users involved. For privacy reasons, FEDRO only publishes the year, month, weekday and hour of each accident, and not its exact date. The weather data comes from MeteoSwiss (Geneva-Cointrin station) and gives hourly measurements of temperature, precipitation, humidity, wind and sunshine. Finally, the speed limits of the road network of the Canton of Geneva come from the SITG.
 
-## Related Work
+These sources have their own limits, which we keep in mind throughout the report. We do not have information on traffic volume, so we cannot know whether a period has more accidents because it is more dangerous or simply because more people are on the road. The weather is measured at one station only, and, as we explain in the Data section, it is averaged over time slots. Our results should therefore be read as associations and not as causal effects.
 
-Discuss relevant academic papers, methodologies, and prior research that informed your project. Include both domain-specific literature (actuarial science, insurance, finance) and methodological references (statistical methods, data science techniques).
+## Project Objectives
 
-**Example structure:**
+The primary objectives of this project are:
 
-- **Domain literature**: Academic papers on your topic (e.g., claims analysis, mortality modeling, risk assessment)
-- **Methodological references**: Statistical methods or data science techniques you applied
-- **Course materials**: @azizi2025dsas provides Python-based data science techniques for actuarial applications
-- **Technical resources**: Books like @mckinney2022python and @vanderplas2016python for implementation details
+1. To describe how the frequency of injury-related accidents varies across years, months, weekdays and hours, and to identify the periods with the most accidents (for example commuting hours).
+2. To describe the accidents by road type, accident type, road users involved (pedestrians, cyclists, motorcyclists) and speed limit, and to test whether road characteristics are associated with the severity of an accident.
+3. To examine whether weather conditions (temperature, precipitation, humidity, wind speed, sunshine) and darkness are associated with the frequency, the severity and the type of accidents, by comparing the accidents with how often each condition occurs.
+4. To assess, with a classification model, whether severe or fatal accidents can be anticipated from observable road and accident characteristics, and to compare it with a simple baseline.
+5. To present the results with clear tables and visualizations (including maps), and to discuss the limitations of our data and methods.
 
-::: {.callout-tip}
-## Academic Citations Recommended
+# Related Work
 
-Your Related Work section can have **more value when including academic papers (further evidence)** from peer-reviewed journals or conference proceedings, not just books or course materials. Use Google Scholar, university library databases, or specialized actuarial journals to find relevant papers.
+The link between weather and road accidents has been studied for a long time. Early work compared the accident risk in rain and in dry conditions and found that the risk per kilometre driven is clearly higher when it rains [@brodsky1988]. Later studies used statistical count models to explain the number of accidents by weather, but also by traffic volume, since more traffic mechanically means more accidents [@fridstrom1995]. The results are not always simple: @eisenberg2004 shows that the effect of precipitation depends on the time scale. @bergelhayat2013 reach a similar conclusion for the Paris region, where the influence of rain and temperature on accidents changes with the period studied. @theofilatos2014 reviewed this literature and concluded that the effect of weather on accident frequency is rather consistent for rain, whereas its effect on severity is less clear and depends on the context.
 
-**Recommended sources:**
+This literature gives us two lessons that we apply to our project. First, weather variables are often mixed up with traffic and with the time of the day or of the year, so we compare accidents with how often each weather value occurs and not only count them. Second, since we have no traffic data, our results are associations and not causal effects.
 
-- Academic journals (Insurance: Mathematics and Economics, ASTIN Bulletin, Journal of Risk and Insurance)
-- Conference papers (actuarial conferences, data science symposiums)
-- Working papers from researchers in your field
+A second stream of research focuses on the severity of an accident once it has happened. Several studies compare classical statistical models, such as logistic regression, with machine learning methods, such as random forest, to predict the severity of crashes from road, vehicle and environmental characteristics [@iranitalab2017; @zhang2018; @santos2022]. Because severe and fatal accidents are rare compared with light ones, this literature also insists on the class imbalance problem. This is why we group severe and fatal accidents in one category (fatal accidents are only 34 in our data) and why we compare our model with a simple baseline.
 
-**Citation example**: "@azizi2022realestate investigated multi-modal approaches to real estate rental price prediction, demonstrating that models combining tabular data with visual information (property images and satellite imagery) outperform traditional methods relying solely on structured features. Their supervised learning framework fused dedicated neural network branches for each data type, achieving superior performance on 11,105 Swiss rental listings." *(This reference is already in your `references.bib` file and can be cited as `@azizi2022realestate`)*
-:::
+Our project builds on this line of research but differs from it in two ways. We work on a single canton with a recent period (2023-2025), and we add local information that is not often used together: hourly weather at the Geneva-Cointrin station, darkness derived from sunrise and sunset times, and the speed limit of the road where each accident happened.
 
-::: {.callout-note}
-## Citing Sources
+# Research Questions
 
-Always cite your sources properly! In Quarto, use `@citation_key` syntax. The bibliography will be automatically generated from the `references.bib` file.
+## Main Research Question (RQ1)
 
-**Example**: `@azizi2025dsas` renders as: @azizi2025dsas
+**R.Q. 1:** Which factors are associated with the frequency and severity of injury-related road traffic accidents in the Canton of Geneva between 2023 and 2025?
 
-Add entries to `references.bib` in [BibTeX](https://www.bibtex.com/g/bibtex-format/) format for all sources you cite (every article normally generates BibTeX, otherwise search an online tool that does it).
-:::
+## Sub-questions
 
-::: {.callout-warning}
-## Avoiding Plagiarism
+- **R.Q. 1.1:** How does the frequency of injury-related road traffic accidents vary across time?
+- **R.Q. 1.2:** Are road characteristics associated with the severity category of an accident and its type? If yes, how?
+- **R.Q. 1.3:** Are weather conditions associated with the frequency, the severity and the type of injury-related road traffic accidents? If yes, how?
+- **R.Q. 1.4:** Can the severity of accidents be anticipated based on road conditions and accident characteristics?
 
-Make sure to cite all sources that informed your work, including:
+## Evolution of Research Questions
 
-- Datasets (with URLs)
-- Methods or techniques from papers or tutorials
-- Code snippets adapted from online resources
-- Inspiration from existing analyses
+Since submitting our initial proposal, we have made several methodological and structural refinements to improve data granularity, align our research questions with our modeling strategy, and strengthen the societal framing of the project. The main methodological adjustment involved replacing the monthly meteorological dataset with an hourly dataset. Because the accident records specify the year, month, weekday, and hour of each collision, we computed average weather conditions for each *year × month × weekday × hour* slot, providing a much closer approximation of actual weather conditions at the time of each accident. In addition, we engineered new features: a binary dark variable based on the hour of the accident and Geneva's mid-month sunrise and sunset times, and the severity variable recoded both into an ordinal scale (1 = light, 2 = severe, 3 = fatal) for visualization and a binary target (0 = light, 1 = severe or fatal) for classification. We also added the speed limits of the road network (SITG) and the geographic coordinates of the accidents.
 
-When in doubt, cite it!
-:::
+In addition, we refined our sub-questions to better reflect our predictive modeling goals and avoid redundancy:
 
-::: {.callout-caution}
-## Common Mistake
+- Sub-question 1.1 was restated from *"How does the frequency of injury-related road traffic accidents vary across months, weekdays and times of the day (e.g. commuting hours etc.) in the Canton of Geneva?"* to *"How does the frequency of injury-related road traffic accidents vary across time?"*
+- Sub-question 1.2 was slightly reframed from *"Do road characteristics and accident types (e.g., minor road, principal road, motorway, rear-end collisions, etc.) influence the severity category of an accident in the Canton of Geneva? If yes, how?"* to *"Are road characteristics associated with the severity category of an accident and its type? If yes, how?"*.
+- Sub-question 1.3 was modified from *"Can a model be developed to predict accident severity based on road conditions and accident characteristics in the Canton of Geneva? If so, which characteristics matter the most?"* to *"Can the severity of accidents be anticipated based on road conditions and accident characteristics?"*.
+- Similarly, sub-question 1.4 was updated from *"Are monthly temperature and precipitation patterns associated with the monthly frequency of injury-related road traffic accidents in the Canton of Geneva? If yes, how?"* to *"Are weather conditions associated with the frequency, the severity and the type of injury-related road traffic accidents? If yes, how?"*.
+- We decided to remove the sub-question 1.5 because it wasn't related to our research project.
 
-Don't just list your research questions without context. Explain **why** each question matters and **how** it relates to your dataset and project goals.
-:::
+In conclusion, we reframed our project motivations around broader societal, public health, and urban mobility stakes in Switzerland and Geneva rather than purely personal interests.
+

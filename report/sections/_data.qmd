@@ -1,226 +1,419 @@
 # Data
 
 ## Sources
-Describe the sources of your data, such as public datasets, API collections, or scraped data. 
 
-::: {.callout-important}
+Our project combines three open datasets published by Swiss public institutions. The accident and weather data were downloaded as CSV files, and the speed limits as a zip file containing a shapefile.
+
+- **Road traffic accidents with personal injury**, from the Federal Roads Office (FEDRO) [@fedro2026], obtained through the Data Catalog of the Swiss Federal Spatial Data Infrastructure. The raw file contains all police-recorded road accidents with injuries in Switzerland from 2011 to 2025: 267,761 accidents described in 36 columns, most of them repeated in German, French, Italian and English.
+- **Hourly weather measurements** from the Geneva-Cointrin (GVE) station, from the Federal Office of Meteorology and Climatology [@meteoswiss2026]. The raw file covers data from 2020 to 2025: 52,608 hourly observations and 36 weather variables.
+- **Speed limits** on the road network of the Canton of Geneva ("Limitations de vitesse"), published by the Department of Health and Mobility (Office cantonal des transports) on the Geneva territorial information system [@sitg2026]. The layer is a shapefile of 13,424 zones covering the roads of the canton, each with its speed limit (from 0 to 80 km/h). It is updated daily; our version was extracted from the SITG database on 20 November 2026 (file created on 22 November 2026).
+
+We chose these datasets because they are official, free of access and cover the same place and period. The accident data tells us what happened, when and where, the weather data gives us the conditions at that time, and the speed limits describe the road where each accident occurred. No other dataset was needed to answer our research questions.
+
 ## Data Source Documentation
 
-Always include the **URL** where the data can be accessed. This is essential for reproducibility and evaluation. For example "Data source: [Kaggle Insurance Dataset](https://www.kaggle.com/datasets/example)"". Also mention when the data was accessed.
-:::
+@tbl-sources lists the three sources with the link where each of them can be accessed.
+
+| Dataset | Publisher | Period | Size of raw file | Access |
+|:--------------------|:--------------------|:----------|:---------------|:---------------------|
+| Road traffic accidents with personal injury | FEDRO | 2011-2025 | 267,761 rows, 36 columns | [geo.admin.ch data catalog](https://data.geo.admin.ch/browser/index.html#/collections/ch.astra.unfaellepersonenschaeden_alle) |
+| Hourly weather, Geneva-Cointrin (GVE) | MeteoSwiss | 2020-2025 | 52,608 rows, 36 columns | [MeteoSwiss data download](https://www.meteosuisse.admin.ch/services-et-publications/applications/ext/telecharger-des-donnees-sans-savoircoder.html) |
+| Speed limits (OTC_LIMITATIONS_VITESSE) | Office cantonal des transports, State of Geneva | Daily update | 13,424 zones | [SITG open data portal](https://sitg.ge.ch) |
+
+: Data sources used in this project {#tbl-sources}
+
+As required by the terms of use of the SITG, the source of the speed limits is: *Source : Portail des données SITG (État de Genève), extrait en date du 20.11.2026.*
 
 ## Description
-Summarize the main features of the dataset, including the types of variables, their formats, and any relevant metadata.
 
-::: {.callout-note}
-## Dataset Overview Template
+The raw accident file contains, for each accident, a technical code (for example "at2" for the accident type or "as2" for the severity category) and its translation in four languages. The variables that we use describe the type and the severity of the accident, whether a pedestrian, a bicycle or a motorcycle was involved, the type of road, the location (Swiss coordinates), the canton and the year, month, weekday and hour of the accident. The raw weather file contains 36 variables measured every hour, from which we kept five. The speed-limit layer contains the speed limit (in km/h), the type of limitation and the geometry of each zone.
 
-Provide a clear summary:
+@tbl-variables describes the variables of our final dataset.
 
-- **Number of observations**: X rows
-- **Number of variables**: Y columns
-- **Time period**: Start date to end date
-- **Geographic coverage**: Region/Country
-- **Key variables**: List the most important variables for your analysis
-:::
+| Variable | Source | Type | Description |
+|:------------------|:----------|:-------------|:----------------------------------|
+| SeverityCategory | FEDRO | Categorical (3) | Accident with light injuries, severe injuries or fatalities |
+| SeverityLevel | Created | Ordinal (1-3) | 1 = light, 2 = severe, 3 = fatal (used for visualizations) |
+| SevereOrFatal | Created | Binary | 0 = light, 1 = severe or fatal (target of the classification) |
+| Pedestrian, Bicycle, Motorcycle | FEDRO | Boolean | Whether a pedestrian, a bicycle or a motorcycle was involved |
+| Year, Month, Hour | FEDRO | Integer | Year (2023-2025), month (1-12) and hour (0-23) of the accident |
+| WeekDay | FEDRO | Categorical (7) | Day of the week |
+| RoadType | FEDRO | Categorical (4) | Principal road, minor road, motorway or other |
+| AccidentType | FEDRO | Categorical (10) | Type of accident (for example rear-end collision, skidding or self-accident) |
+| E, N | FEDRO | Numeric | Swiss coordinates (LV95) of the accident |
+| lon, lat | Created | Numeric | GPS coordinates computed from E and N |
+| temperature | MeteoSwiss | Numeric | Temperature (°C) |
+| precipitation | MeteoSwiss | Numeric | Precipitation (mm per hour) |
+| humidity | MeteoSwiss | Numeric | Relative humidity (%) |
+| wind_speed | MeteoSwiss | Numeric | Wind speed (km/h) |
+| sunshine | MeteoSwiss | Numeric | Sunshine duration (min per hour) |
+| dark | Created | Binary | 1 = dark, 0 = daylight (from sunrise and sunset times) |
+| SpeedLimit | SITG | Numeric | Speed limit of the road (km/h) |
+
+: Variables of the final dataset {#tbl-variables}
+
+The weather variables are averages of several days, as explained in @sec-wrangling.
+
+## Dataset Overview
+
+- **Number of observations**: 3,635 accidents (after filtering and cleaning)
+- **Number of variables**: 23
+- **Time period**: from January 2023 to December 2025 (1,230 accidents in 2023, 1,199 in 2024 and 1,206 in 2025)
+- **Geographic coverage**: Canton of Geneva
+- **Key variables**: SeverityCategory (and SevereOrFatal), RoadType, AccidentType, Pedestrian, Bicycle, Motorcycle, the time variables (Year, Month, WeekDay, Hour), the weather variables, dark and SpeedLimit
+
+@tbl-severity-road shows how the accidents are distributed according to their severity and to the type of road, which are the two variables at the center of our research questions. The numbers come from the final dataset, which is built in @sec-wrangling.
+
+| Variable | Category | Number of accidents | Share (%) |
+|:--------------------|:----------------------------|-------------:|-----------:|
+| Severity | Accident with light injuries | 2,394 | 65.9 |
+| Severity | Accident with severe injuries | 1,207 | 33.2 |
+| Severity | Accident with fatalities | 34 | 0.9 |
+| Road type | Principal road | 1,968 | 54.1 |
+| Road type | Minor road | 1,394 | 38.3 |
+| Road type | Motorway | 158 | 4.3 |
+| Road type | Other | 115 | 3.2 |
+
+: Distribution of the accidents by severity and by road type {#tbl-severity-road}
 
 ## Loading Data
 
-::: {.callout-tip}
-## Loading Data Best Practices
-
-1. **Use relative paths** via `project_root` for reproducibility
-2. **Check data types** after loading
-3. **Inspect the first few rows** to verify correct loading
-4. **Document any loading parameters** (e.g., encoding, delimiter)
-
-**Important**: Do not change the data loading approach shown below. The template uses `project_root` from the setup chunk to ensure your code works regardless of where the report is run from.
-:::
+The three sources do not have the same format, so each of them had to be loaded in a specific way. The accident file has an extra title line above the column names, which we skipped when reading it (the file has 267,761 rows and 36 columns). The weather file uses semicolons as separators (52,608 rows and 36 columns) and its timestamp is written as day.month.year hour:minute, so we converted it to a date format by specifying this pattern. The speed-limit layer was read as a geographic file (13,424 rows) and not as a table. The raw files are stored in the folder `data/raw` and are never modified; the accident file is compressed (`.csv.gz`) because of its size, and pandas reads it directly.
 
 ```{python}
-#| label: load-data
-# Code visibility controlled by format settings in report.qmd
-#| output: true
+#| label: load-accidents
 
-"""Example of loading data using pandas with proper path handling."""
-
+import numpy as np
 import pandas as pd
-from IPython.display import display
+import geopandas as gpd
+from IPython.display import display, Markdown
 from quarto_runtime import project_root
 
-# Define the path to raw data using project_root
-# This ensures the code works regardless of where it's run from
-raw_data_path = project_root / "data" / "raw" / "data_raw.csv"
 
-# Load the data
-data = pd.read_csv(raw_data_path, skipinitialspace=True)
+def md_table(df, index=False):
+    """Turn a DataFrame into a Markdown table (works in HTML, PDF and Word)."""
+    d = df.reset_index() if index else df
+    header = "| " + " | ".join(str(c) for c in d.columns) + " |"
+    line = "|" + "|".join(["---"] * len(d.columns)) + "|"
+    rows = ["| " + " | ".join(str(v).replace("|", "\\|") for v in r) + " |"
+            for r in d.itertuples(index=False)]
+    return "\n".join([header, line] + rows)
 
-# Basic data inspection
-print(f"Dataset shape: {data.shape[0]} rows × {data.shape[1]} columns")
-print(f"\nColumn names: {list(data.columns)}")
-print(f"\nData types:\n{data.dtypes}")
 
-# Display first few rows
-print("\nFirst 5 rows:")
-display(data.head())
+raw_dir = project_root / "data" / "raw"
+
+# Loading the accident data (the first row of the file is a title, so we skip it)
+accidents_raw = pd.read_csv(raw_dir / "RoadTrafficAccidentLocations.csv.gz", skiprows=1)
+
+print("Dataset shape:", accidents_raw.shape[0], "rows ×", accidents_raw.shape[1], "columns")
+print("\nData types (number of columns of each type):", accidents_raw.dtypes.astype(str).value_counts().to_dict())
+print("\nFirst 5 rows (a few columns):")
+display(Markdown(md_table(accidents_raw[["AccidentType_en", "AccidentSeverityCategory_en", "RoadType_en",
+                                          "AccidentYear", "AccidentWeekDay_en", "AccidentHour"]].head())))
 ```
 
-::: {.callout-tip}
-## Alternative Data Sources
+```{python}
+#| label: load-weather
 
-Depending on your project, you might load data from:
+# Loading the weather data (the columns are separated by semicolons)
+meteo_raw = pd.read_csv(raw_dir / "MeteoSwiss_data_Hourly.csv", sep=";")
 
-- **CSV files**: `pd.read_csv(filepath)`
-- **Excel files**: `pd.read_excel(filepath, sheet_name='Sheet1')`
-- **JSON files**: `pd.read_json(filepath)`
-- **APIs**: Using `requests` library + `pd.DataFrame(data)`
-- **Databases**: Using `pd.read_sql(query, connection)`
-- **Web scraping**: Using `beautifulsoup4` or `scrapy`
+print("Dataset shape:", meteo_raw.shape[0], "rows ×", meteo_raw.shape[1], "columns")
+print("\nData types (number of columns of each type):", meteo_raw.dtypes.astype(str).value_counts().to_dict())
+print("\nFirst 5 rows (the columns that we keep):")
+display(Markdown(md_table(meteo_raw[["station_abbr", "reference_timestamp", "tre200h0", "rre150h0",
+                                      "ure200h0", "fu3010h0", "sre000h0"]].head())))
+```
 
-Always document your data acquisition process!
-:::
+```{python}
+#| label: load-speed
 
-## Wrangling
+# Loading the speed-limit data (SITG): a geographic file, not a simple table.
+# It works with the zip file or with the folder (some computers unzip the download automatically)
+speed_path = raw_dir / "OTC_LIMITATIONS_VITESSE-SHP.zip"
+if not speed_path.exists():
+    speed_path = raw_dir / "OTC_LIMITATIONS_VITESSE-SHP"
+speed_raw = gpd.read_file(str(speed_path))
+
+print("Dataset shape:", speed_raw.shape[0], "rows ×", speed_raw.shape[1], "columns")
+print("\nData types:")
+print(speed_raw.dtypes)
+print("\nFirst 5 rows (without the geometry):")
+display(Markdown(md_table(speed_raw.drop(columns="geometry").head())))
+```
+
+## Wrangling {#sec-wrangling}
 
 ### General Transformations
-Document the data preprocessing steps taken, including cleaning, transformation, and any merging of datasets.
 
-::: {.callout-caution}
-## Document Your Transformations
-
-Every transformation should be:
-
-1. **Justified**: Explain why it's needed
-2. **Documented**: Clear code comments
-3. **Reproducible**: Can be run from scratch
-4. **Validated**: Check the results make sense
-:::
-
-### Spotting Mistakes and Missing Data
-Discuss any identified mistakes or issues with missing data and describe your approach to handling them.
-
-::: {.callout-warning}
-## Missing Data Strategies
-
-Different approaches for different situations:
-
-- **Deletion**: Remove rows/columns with missing values (when few missing)
-- **Imputation**: Fill with mean, median, mode, or advanced methods
-- **Flagging**: Create indicator variables for missingness
-- **Model-based**: Use algorithms that handle missing values
-
-**Document your choice** and justify why it's appropriate for your data!
-:::
-
-### Listing Anomalies and Outliers
-Identify any anomalies or outliers discovered, along with your approach to assessing their impact.
-
-::: {.callout-tip}
-## Outlier Detection Methods
-
-- **Visual inspection**: Box plots, scatter plots
-- **Statistical methods**: Z-scores, IQR method
-- **Domain knowledge**: What values are impossible or implausible?
-
-Remember: Not all outliers should be removed! They might be:
-
-- **Errors**: Data entry mistakes (should be corrected/removed)
-- **Valid extremes**: Real but unusual observations (should be kept)
-- **Key insights**: The most interesting part of your data!
-:::
+**Accident data.** We kept only the English labels of the variables needed for our research questions. Internal codes (e.g. "at2" for accident type or "as2" for Accident Severity Category), translations in other languages, duplicate time formats and administrative codes were removed, as they were either redundant or not relevant to our analysis. The "Canton Code" was kept at first in order to filter on Geneva (17,035 accidents between 2011 and 2025) but was deleted afterwards since the Canton is always "GE". We then had to narrow down the years we would choose; 2023-2025 were selected to avoid distortions caused by the COVID-19 pandemic. We therefore ended up with a final dataset containing 3,635 accidents, which is slightly more than what was mentioned in the proposal. The variables were renamed with shorter names to make the analysis easier. From the severity category, we created two new variables: "Severity Level", an ordinal variable (1 = light, 2 = severe, 3 = fatal) used for visualisations, and "Severe Or Fatal", a binary one (0 = light, 1 = severe or fatal) used as the target of the classification. We put fatal and severe accidents in one category because fatal accidents are too rare (34 cases only) to form a separate class.
 
 ```{python}
-#| label: data-cleaning
-# Code visibility controlled by format settings in report.qmd
-#| output: true
+#| label: wrangle-accidents
 
-"""Example of data cleaning with pandas - proper transformations."""
+# Keep only the English variables that we need (the ID is kept for now to check duplicates)
+columns_to_keep = [
+    "AccidentUID", "AccidentType_en", "AccidentSeverityCategory_en",
+    "AccidentInvolvingPedestrian", "AccidentInvolvingBicycle", "AccidentInvolvingMotorcycle",
+    "RoadType_en", "CantonCode", "MunicipalityCode",
+    "AccidentYear", "AccidentMonth", "AccidentWeekDay_en", "AccidentHour",
+    "AccidentLocation_CHLV95_E", "AccidentLocation_CHLV95_N",
+]
+accidents = accidents_raw[columns_to_keep].copy()
+print("Accidents in the Canton of Geneva, 2011-2025:", (accidents["CantonCode"] == "GE").sum())
 
-import pandas as pd
-import numpy as np
-from IPython.display import display
-from quarto_runtime import project_root
+# Geneva only, years 2023 to 2025
+accidents = accidents[(accidents["CantonCode"] == "GE") & (accidents["AccidentYear"].between(2023, 2025))]
+print("Accidents in Geneva, 2023-2025:", accidents.shape[0])
+print("Per year:", accidents["AccidentYear"].value_counts().sort_index().to_dict())
 
-# Load raw data using the same approach as above
-raw_data = project_root / "data" / "raw" / "data_raw.csv"
-data = pd.read_csv(raw_data, skipinitialspace=True)
+# Remove white spaces in the text columns (cells with only spaces become missing values)
+text_columns = accidents.select_dtypes(include=["object", "string"]).columns
+for col in text_columns:
+    accidents[col] = accidents[col].str.strip()
+    accidents[col] = accidents[col].replace("", pd.NA)
 
-# Clean column names (lowercase, remove spaces)
-data.columns = data.columns.str.strip().str.lower()
+# Missing values: we keep the numbers for the table of section "Spotting Mistakes and Missing Data"
+acc_rows_checked = len(accidents)
+acc_missing = int(accidents.isna().sum().sum())
+accidents = accidents.dropna()
 
-# Check for missing values
-print("Missing values per column:")
-print(data.isnull().sum())
+# Duplicates: all the IDs are unique, so no accident is counted twice
+print("Duplicated IDs:", accidents["AccidentUID"].duplicated().sum())
+accidents = accidents.drop_duplicates(subset="AccidentUID")
+accidents = accidents.drop(columns="AccidentUID")
 
-# Data cleaning pipeline
-data_clean = (
-    data
-    # Remove rows with critical missing values
-    .dropna(subset=["behavior", "performance"])
-    # Convert categorical variables
-    .assign(
-        behavior=lambda df: df["behavior"].astype("category"),
-        instructor=lambda df: df["instructor"].astype("category"),
-    )
-    # Ensure numeric columns are proper type
-    .assign(
-        performance=lambda df: pd.to_numeric(df["performance"], errors='coerce')
-    )
-)
+# Shorter names
+accidents = accidents.rename(columns={
+    "AccidentType_en": "AccidentType",
+    "AccidentSeverityCategory_en": "SeverityCategory",
+    "AccidentInvolvingPedestrian": "Pedestrian",
+    "AccidentInvolvingBicycle": "Bicycle",
+    "AccidentInvolvingMotorcycle": "Motorcycle",
+    "RoadType_en": "RoadType",
+    "AccidentWeekDay_en": "WeekDay",
+    "AccidentYear": "Year",
+    "AccidentMonth": "Month",
+    "AccidentHour": "Hour",
+    "AccidentLocation_CHLV95_E": "E",
+    "AccidentLocation_CHLV95_N": "N",
+}).reset_index(drop=True)
 
-print(f"\nOriginal data shape: {data.shape}")
-print(f"Cleaned data shape: {data_clean.shape}")
-print(f"Rows removed: {data.shape[0] - data_clean.shape[0]}")
+# Severity: an ordinal level (for visualisations) and a binary target (for the classification)
+severity_order = {
+    "Accident with light injuries": 1,
+    "Accident with severe injuries": 2,
+    "Accident with fatalities": 3,
+}
+accidents["SeverityLevel"] = accidents["SeverityCategory"].map(severity_order)
+accidents["SevereOrFatal"] = (accidents["SeverityLevel"] >= 2).astype(int)
 
-# Display cleaned data summary
-print("\nCleaned data summary:")
-display(data_clean.describe(include='all'))
-
-# Save cleaned data for later use (using project_root path)
-processed_path = project_root / "data" / "processed" / "data_processed.csv"
-data_clean.to_csv(processed_path, index=False)
+print("Accident table after cleaning:", accidents.shape)
 ```
 
-After cleaning, our dataset contains **`{python} data_clean.shape[0]` observations** across **`{python} data_clean.shape[1]` variables**. We removed **`{python} data.shape[0] - data_clean.shape[0]` rows** due to missing values in critical variables.
+**Weather data.** Five variables were selected and renamed: temperature (°C), precipitation (mm), relative humidity (%), wind speed (km/h) and sunshine duration (min/h). We converted the timestamp variable into a date format, kept the years 2023 to 2025 (26,304 hourly observations), and extracted the year, month, weekday and hour to create new columns.
 
-::: {.callout-tip}
-## Inline Code for Dynamic Results
+```{python}
+#| label: wrangle-weather
 
-Notice the inline code in the paragraph above uses Python expressions wrapped in backticks with `{python}` prefix to insert computed values directly into your text. This ensures your narrative automatically updates when data changes.
+weather_variables = ["temperature", "precipitation", "humidity", "wind_speed", "sunshine"]
 
-**Working examples in this document:**
+# Keep the five variables and give them clear names
+meteo = meteo_raw[["station_abbr", "reference_timestamp", "tre200h0", "rre150h0",
+                   "ure200h0", "fu3010h0", "sre000h0"]].copy()
+meteo = meteo.rename(columns={
+    "reference_timestamp": "datetime",
+    "tre200h0": "temperature",
+    "rre150h0": "precipitation",
+    "ure200h0": "humidity",
+    "fu3010h0": "wind_speed",
+    "sre000h0": "sunshine",
+})
 
-- The mean performance score is `{python} f'{data_clean["performance"].mean():.3f}'`
-- We analyzed data from `{python} data_clean['instructor'].nunique()` different instructors
+# The timestamp is written as day.month.year hour:minute
+meteo["datetime"] = pd.to_datetime(meteo["datetime"], format="%d.%m.%Y %H:%M")
 
-**To use inline code:** Write your Python expression between backticks with the {python} prefix, like this (without the backslashes): `\{python\} your_expression_here`
+# New columns (same names as in the accident data) and years 2023 to 2025
+meteo["Year"] = meteo["datetime"].dt.year
+meteo["Month"] = meteo["datetime"].dt.month
+meteo["Hour"] = meteo["datetime"].dt.hour
+meteo["WeekDay"] = meteo["datetime"].dt.day_name()
+meteo = meteo[(meteo["Year"] >= 2023) & (meteo["Year"] <= 2025)].reset_index(drop=True)
 
-This is better than hard-coding numbers, which can become outdated if you update your data!
-:::
+# Missing values: we keep the numbers for the table of section "Spotting Mistakes and Missing Data"
+met_rows_checked = len(meteo)
+met_missing = int(meteo[weather_variables].isna().sum().sum())
 
-::: {.callout-important}
-## Don't Forget to Interpret!
+print("Hourly weather observations, 2023-2025:", meteo.shape[0])
+print("Missing values in the five weather variables:", met_missing)
+```
 
-After showing your data cleaning code, **explain your decisions**:
+**Linking the two datasets.** The final dataset was created by merging the two datasets in a way that would make it easy to perform analyses. Since the accident dataset does not contain the exact date of the accident (only the year, month, day of the week, and time, e.g. a row would contain the information about an accident that occurred on a Tuesday in May 2023 between 17h and 18h), we had to average the weather variables for each combination of year × month × weekday × hour (6,048 combinations = 3 years × 12 months × 7 weekdays × 24 hours). For example, all Tuesdays of May 2023 between 17h and 18h were averaged together. This was done with loops over these four variables. Each accident was then matched to the weather of its time slot through a left merge on these four variables, and all 3,635 accidents found a match.
 
-- **Why** did you remove certain rows or handle missing values this way?
-- **What** impact do these choices have on your analysis?
-- **How** do your cleaning decisions align with your research questions?
+```{python}
+#| label: weather-average
 
-Example: "We removed rows with missing performance scores (N=15, 7.5% of data) because these are our primary outcome variable and cannot be reliably imputed. This minimal data loss is acceptable and preserves the integrity of our performance analysis."
-:::
+# Average of each weather variable for each year x month x weekday x hour
+weekdays = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+results = []   # one dictionary (= one row) per combination
 
-::: {.callout-note}
-## Data Cleaning Checklist
+for y in meteo["Year"].unique():
+    for m in range(1, 13):
+        meteo_month = meteo[(meteo["Year"] == y) & (meteo["Month"] == m)]
+        for w in weekdays:
+            meteo_day = meteo_month[meteo_month["WeekDay"] == w]
+            for h in range(24):
+                subset = meteo_day[meteo_day["Hour"] == h]
+                results.append({
+                    "Year": y, "Month": m, "WeekDay": w, "Hour": h,
+                    "temperature": subset["temperature"].mean(),
+                    "precipitation": subset["precipitation"].mean(),
+                    "humidity": subset["humidity"].mean(),
+                    "wind_speed": subset["wind_speed"].mean(),
+                    "sunshine": subset["sunshine"].mean(),
+                })
 
-Before moving to analysis, verify:
+meteo_avg = pd.DataFrame(results).round(3)
+print("Combinations year x month x weekday x hour:", meteo_avg.shape[0])
 
-- ✓ All column names are clean and consistent
-- ✓ Data types are appropriate for each variable
-- ✓ Missing values are identified and handled
-- ✓ Outliers are investigated and documented
-- ✓ Categorical variables are properly encoded
-- ✓ Duplicate rows are checked and removed if needed
-- ✓ Date/time variables are in proper format
-- ✓ Cleaned data is saved for reproducibility
-:::
+# Left merge on the four time variables: each accident gets the weather of its time slot
+accidents_meteo = pd.merge(accidents, meteo_avg,
+                           on=["Year", "Month", "WeekDay", "Hour"],
+                           how="left", indicator=True)
+print("Accidents matched to a weather slot:", (accidents_meteo["_merge"] == "both").sum(),
+      "out of", accidents_meteo.shape[0])
+
+# These columns are not needed anymore (the canton is always Geneva)
+accidents_meteo = accidents_meteo.drop(columns=["_merge", "CantonCode", "MunicipalityCode"])
+```
+
+**Darkness.** We also derived a "dark" variable (1 = dark and 0 = daylight). Darkness was derived from the hour of the accident and the sunrise and sunset times in Geneva on the 15th of each month [@timeanddate2026].
+
+```{python}
+#| label: dark-variable
+
+# Sunrise and sunset (in decimal hours) in Geneva on the 15th of each month
+sun_times = {
+    1: (8.23, 17.25),   2: (7.63, 18.02),   3: (6.80, 18.67),   4: (6.82, 20.37),
+    5: (6.03, 21.02),   6: (5.72, 21.47),   7: (5.97, 21.38),   8: (6.57, 20.73),
+    9: (7.22, 19.78),  10: (7.87, 18.82),  11: (7.60, 17.05),  12: (8.18, 16.82),
+}
+sunrise = accidents_meteo["Month"].map(lambda m: sun_times[m][0])
+sunset = accidents_meteo["Month"].map(lambda m: sun_times[m][1])
+
+# Middle of the hour slot (Hour = 17 means 17h-18h, so 17.5)
+middle_of_hour = accidents_meteo["Hour"] + 0.5
+
+# dark = 1 if the middle of the hour is before sunrise or after sunset
+accidents_meteo["dark"] = ((middle_of_hour < sunrise) | (middle_of_hour > sunset)).astype(int)
+print("Accidents in daylight (0) and in the dark (1):", accidents_meteo["dark"].value_counts().to_dict())
+```
+
+**Merged categories.** Two categories with very few observations were merged so that statistical tests remain valid: expressways (4 accidents) with motorways, and accidents involving animals (3 accidents) with "Other". We kept the original variables and stored the merged versions in two new columns, then gave the merged versions the original names for the rest of the analysis.
+
+```{python}
+#| label: merged-categories
+
+# Expressway (4 accidents) goes with motorway; accidents involving animals (3 accidents) go with "Other"
+accidents_meteo["RoadTypeGrouped"] = accidents_meteo["RoadType"].replace({"Expressway": "Motorway"})
+accidents_meteo["AccidentTypeGrouped"] = accidents_meteo["AccidentType"].replace(
+    {"Accident involving animal(s)": "Other"})
+
+# The merged versions take the original names
+accidents_meteo = accidents_meteo.drop(columns=["AccidentType", "RoadType"])
+accidents_meteo = accidents_meteo.rename(columns={"AccidentTypeGrouped": "AccidentType",
+                                                  "RoadTypeGrouped": "RoadType"})
+print(accidents_meteo["RoadType"].value_counts().to_dict())
+```
+
+**Geographic data.** In order to create geographic maps that show where each accident happened, the LV95 coordinates (from the raw dataset) were converted to latitude and longitude with the approximate formulas of swisstopo, so the accidents could be shown on interactive maps. Each accident was then matched to the nearest zone of the SITG speed-limit layer within 20 m, which gave the "SpeedLimit" variable.
+
+```{python}
+#| label: coordinates
+
+# Swiss coordinates (LV95) to latitude / longitude (approximate formulas of swisstopo)
+y = (accidents_meteo["E"] - 2600000) / 1000000
+x = (accidents_meteo["N"] - 1200000) / 1000000
+accidents_meteo["lon"] = (2.6779094 + 4.728982*y + 0.791484*y*x + 0.1306*y*x**2 - 0.0436*y**3) * 100/36
+accidents_meteo["lat"] = (16.9023892 + 3.238272*x - 0.270978*y**2 - 0.002528*x**2
+                          - 0.0447*y**2*x - 0.0140*x**3) * 100/36
+```
+
+```{python}
+#| label: speed-limit
+
+# Speed-limit zones (zones without geometry are removed)
+speed = speed_raw[speed_raw.geometry.notna()].copy()
+speed["VITESSE"] = pd.to_numeric(speed["VITESSE"], errors="coerce")
+
+# Speed limit of the nearest zone (20 m at most) for each accident
+acc = gpd.GeoDataFrame(accidents_meteo,
+                       geometry=gpd.points_from_xy(accidents_meteo["E"], accidents_meteo["N"]),
+                       crs="EPSG:2056")
+acc = gpd.sjoin_nearest(acc, speed[["VITESSE", "geometry"]], how="left", max_distance=20)
+acc = acc[~acc.index.duplicated()]
+
+# Motorways are federal roads: they are not in the cantonal layer, so they have no speed limit
+acc.loc[acc["RoadType"] == "Motorway", "VITESSE"] = np.nan
+
+# Back to a normal table, with a clear name
+accidents_meteo = pd.DataFrame(acc.drop(columns=["geometry", "index_right"]))
+accidents_meteo = accidents_meteo.rename(columns={"VITESSE": "SpeedLimit"})
+print("Final dataset:", accidents_meteo.shape)   # 3,635 accidents and 23 variables
+```
+
+```{python}
+#| label: save-final-data
+
+# The cleaned dataset is saved for reproducibility
+processed_path = project_root / "data" / "processed" / "accidents_meteo_final.csv"
+accidents_meteo.to_csv(processed_path, index=False)
+```
+
+### Spotting Mistakes and Missing Data {#sec-missing}
+
+The next step was to remove the white spaces in the text columns and to check for missing values. There were no missing values in the accident data nor in the weather data (@tbl-missing). The only missing values come from the speed limits, which we explain below.
+
+```{python}
+#| label: tbl-missing
+#| tbl-cap: "Missing values in the datasets"
+
+table_missing = pd.DataFrame({
+    "Dataset": ["Accidents (Geneva, 2023-2025)",
+                "Weather (GVE, 2023-2025), 5 variables",
+                "Final dataset, SpeedLimit"],
+    "Rows checked": [acc_rows_checked, met_rows_checked, len(accidents_meteo)],
+    "Missing values": [acc_missing, met_missing, int(accidents_meteo["SpeedLimit"].isna().sum())],
+})
+display(Markdown(md_table(table_missing)))
+
+# Numbers used in the text below
+n_no_speed = int(accidents_meteo["SpeedLimit"].isna().sum())
+n_motorway = int((accidents_meteo["RoadType"] == "Motorway").sum())
+n_other_no_speed = n_no_speed - n_motorway
+```
+
+The "Accident ID" variable helped us determine whether there were any duplicates: all the IDs are unique, so no accident is counted twice. The variable was then removed.
+
+For the speed limits, `{python} n_no_speed` accidents (`{python} f"{100 * n_no_speed / len(accidents_meteo):.1f}"`%) have no value. Motorways are federal roads and are not covered by the cantonal layer, so the `{python} n_motorway` motorway accidents have no speed limit. The `{python} n_other_no_speed` other accidents (`{python} f"{100 * n_other_no_speed / len(accidents_meteo):.1f}"`%) had no zone of the layer within 20 m. These accidents remain in the dataset and are only excluded from the speed-limit analysis.
+
+### Listing Anomalies and Outliers
+
+**No exact date of the accident.** The first challenge that we encountered was the lack of information about the exact date of the accident. In fact, for privacy reasons, FEDRO can only publish the year, the month, the weekday and the timeslot of each accident. In order to be as precise as possible, we decided not to link the two datasets at a monthly level only but to match each accident to the average weather of its year × month × weekday × hour slot. Therefore, it is important to say that each weather value remains an average over the 4 to 5 matching days of the month, not the weather at the exact moment of the accident. The timestamps of the weather file may also be in universal time (UTC), which would shift the hours by one or two hours compared with the local hour of the accidents.
+
+**Day and night.** Our first day/night variable was defined as hours without any sunshine. However, this rule also classified cloudy daytime hours as night (179 accidents). We therefore replaced it with the dark variable based on sunrise and sunset times, and kept sunshine duration as a separate weather variable. As we used mid-month times, accidents occurring in the hour around sunrise or sunset may occasionally be misclassified.
+
+**Rare categories.** While working on the data, we also noticed that two categories were not well represented: expressways and accidents involving animals had only 4 and 3 accidents. With so few cases, statistical tests are most of the time not valid and percentages are unreliable, so these categories were merged with similar ones (see @sec-wrangling).
+
+**Identical rows.** Lastly, we noticed that some rows have exactly the same values: 79 accidents share all their characteristics with another one when the location is ignored. As all the accident IDs are unique and their coordinates differ, we concluded that these are just different accidents with the same characteristics, so it is relevant to keep them.
+
+**Outliers.** The weather variables have no impossible values (@tbl-weather-range). The maximum precipitation (7.1 mm) is rare but possible, so we kept it.
+
+```{python}
+#| label: tbl-weather-range
+#| tbl-cap: "Range of the weather variables in the final dataset"
+
+weather_range = accidents_meteo[weather_variables].agg(["min", "max"]).T.round(2)
+weather_range.index.name = "Variable"
+display(Markdown(md_table(weather_range, index=True)))
+```

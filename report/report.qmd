@@ -1,10 +1,11 @@
 ---
-title: Project Title
+title: "Road Accidents in the Canton of Geneva: Patterns, Severity and Weather (2023-2025)"
 author:
- - Name I, First Name I
- - Name II, First Name II
- - Name III, First Name III
-institute: Name of the University
+ - Willommet, Lucie
+ - Wipfli, Laura
+ - Ndoja, Ronilda
+ - Trochel, Klervi
+institute: HEC Lausanne, University of Lausanne
 date: today
 title-block-banner: "#0095C8" # chosen for the university of lausanne
 toc-location: right
@@ -51,15 +52,25 @@ format:
 
 jupyter: python3
 abstract: |
-  Bonjour 2
+    This project examines which factors are associated with the occurrence and the severity of injury-related road traffic accidents in the Canton of Geneva between 2023 and 2025. Using police-recorded accidents from the Federal Roads Office (FEDRO, 3,635 accidents after cleaning), we combine them with hourly weather measurements from MeteoSwiss (Geneva-Cointrin station) and with the speed limits of the cantonal road network (SITG). Because the accident data only gives the year, month, weekday and hour of each accident, we average the weather over each year × month × weekday × hour slot. We also create a darkness variable from sunrise and sunset times and convert the coordinates to map the accidents. Our objective is to describe the patterns of accidents and to test whether road characteristics and weather are linked to severity, rather than to prove a causal effect. We conduct an exploratory data analysis, then use chi-square tests and two classification models (logistic regression and random forest) to assess whether severe accidents can be anticipated. Preliminary findings indicate that accidents peak at commuting hours (8 am and 5 pm) and on weekdays, and that weather variables mostly reflect the time of the day and of the year. [Results of the tests and models: to complete.] While our approach has limitations, such as the absence of traffic data and the averaging of weather over time slots, our results provide a quantitative perspective on road safety in Geneva and a basis for more detailed modelling.
 execute: 
   warning: false
   # Note: echo setting is controlled per-format above (HTML, PDF, DOCX)
 ---
 
-<!-- These are your sections, sections/_quarto_guide.qmd should be deleted -->
+```{python}
+#| include: false
+# Provides project_root, as expected by the loading code of the template
+import sys, types
+from pathlib import Path
 
-{{< include sections/_quarto_guide.qmd >}}
+_cwd = Path.cwd()
+_root = _cwd.parent if _cwd.name == "report" else _cwd
+_mod = types.ModuleType("quarto_runtime")
+_mod.project_root = _root
+sys.modules["quarto_runtime"] = _mod
+```
+
 {{< include sections/_introduction.qmd >}}
 {{< include sections/_data.qmd >}}
 {{< include sections/_eda.qmd >}}
