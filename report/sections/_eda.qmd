@@ -1,1 +1,653 @@
+
 # Exploratory Data Analysis
+ 
+```{python}
+#| label: eda-setup
+ 
+import matplotlib.pyplot as plt
+import seaborn as sns
+import plotly.express as px
+from matplotlib.lines import Line2D
+from scipy.stats import chi2_contingency
+```
+ 
+In this section, we explore our final dataset to understand what our data looks like before answering the research questions. We start with a first overview and with the variables taken one by one (univariate analysis). We then look at the relations between variables (bivariate analysis). Instead of going research question by research question, we follow one story with three themes: when accidents happen, where they happen and who is involved, and under which weather and light conditions they happen. We end with the variables that could help us to anticipate the severity of an accident. 
+ 
+## First Overview of the Data
+This first part allows us to have a better understanding of the type of data we are working with. Our final dataset has 3,635 observations and 23 variables, and the only missing values are the speed limits of 238 accidents (@sec-missing). @tbl-weather-stats gives the descriptive statistics of the numerical weather variables.
+ 
+The weather values are averages of several days, so they are smoother than hourly measurements. For about two thirds of the accidents (63.9%), the average precipitation of the time slot is 0 mm, which is why the median and the 25th percentile of precipitation are 0. Each of our categorical variables has a clear and limited number of categories: 3 for the severity category, 4 for the road type, 10 for the accident type and 7 for the weekday.
+ 
+```{python}
+#| label: tbl-weather-stats
+#| tbl-cap: "Descriptive statistics of the weather variables"
+stats = accidents_meteo[weather_variables].describe().round(2)
+stats = stats.astype(object)
+stats.loc["count"] = accidents_meteo[weather_variables].count().astype(int)
+stats.index.name = "Statistic"
+display(Markdown(md_table(stats, index=True)))
+```
+ 
+```{python}
+#| label: eda-check-overview
+#| output: false
+# Numbers quoted in the text above
+print("Shape:", accidents_meteo.shape)
+print("Share of accidents with no precipitation in the time slot:", round((accidents_meteo["precipitation"] == 0).mean() * 100, 1), "%")
+for col in ["SeverityCategory", "RoadType", "AccidentType", "WeekDay"]:
+    print(f"{col}: {accidents_meteo[col].nunique()} categories")
+```
+ 
+## Univariate Analysis
+In this part, we present the variables of our final dataset in relation to the number of accidents. We chose three figures: an overview of the accidents (time, road, people and light), the types of accidents and the severity.
+ 
+### Overview of Accidents
+ 
+```{python}
+#| label: fig-overview
+#| fig-cap: "Number of injury-related accidents in the Canton of Geneva (2023-2025)"
+weekdays = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+color = "tab:blue"
+ 
+fig, axes = plt.subplots(2, 3, figsize=(16, 9))
+ 
+# 1. Month
+sns.countplot(data=accidents_meteo, x="Month", color=color, ax=axes[0, 0])
+axes[0, 0].set_title("Month")
+ 
+# 2. Day of the week
+sns.countplot(data=accidents_meteo, x="WeekDay", order=weekdays, color=color, ax=axes[0, 1])
+axes[0, 1].set_xticks(range(7), [d[:3] for d in weekdays])
+axes[0, 1].set_title("Day of the week")
+ 
+# 3. Hour of the day
+sns.countplot(data=accidents_meteo, x="Hour", color=color, ax=axes[0, 2])
+axes[0, 2].set_xticks(range(0, 24, 2))
+axes[0, 2].set_title("Hour of the day")
+ 
+# 4. Road type
+road_order = accidents_meteo["RoadType"].value_counts().index
+sns.countplot(data=accidents_meteo, y="RoadType", order=road_order, color=color, ax=axes[1, 0])
+axes[1, 0].set_title("Road type")
+ 
+# 5. People involved (an accident can involve several, so the bars don't add up to 3,635)
+actor_counts = accidents_meteo[["Motorcycle", "Bicycle", "Pedestrian"]].sum()
+sns.barplot(x=actor_counts.values, y=actor_counts.index, color=color, ax=axes[1, 1])
+axes[1, 1].set_title("People involved")
+ 
+# 6. Light conditions
+light = accidents_meteo["dark"].map({0: "Daylight", 1: "Dark"})
+sns.countplot(x=light, order=["Daylight", "Dark"], color=color, ax=axes[1, 2])
+axes[1, 2].set_title("Light conditions")
+ 
+# Numbers on the bars (not for month and hour: too many bars)
+for ax in [axes[0, 1], axes[1, 0], axes[1, 1], axes[1, 2]]:
+    ax.bar_label(ax.containers[0], fontsize=9, padding=2)
+axes[0, 1].margins(y=0.1); axes[1, 2].margins(y=0.1)
+axes[1, 0].margins(x=0.12); axes[1, 1].margins(x=0.12)
+ 
+for ax in axes.flat:
+    ax.set_xlabel("")
+    ax.set_ylabel("")
+ 
+fig.suptitle("Number of injury-related accidents in the Canton of Geneva (2023-2025)", fontsize=15)
+plt.tight_layout()
+plt.show()
+```
+ 
+@fig-overview gives a first overview of when, where and under which conditions the accidents happened. For the time variables, we observe a certain pattern depending on the time of year, peaking in June (419) and May (414) and reaching its lowest point in December (177). However, we expected a higher number of accidents in the winter due to poor weather conditions, which is not what we see. There are more accidents during the week (between 510 and 650 per weekday, with a peak on Friday) than on Saturday (406) and Sunday (300). We might hypothesise that more people use a means of transport during the week to go to work or take their children to school. The hours show a clear trend with two peaks, at 8 am (246) and at 5 pm (358), and a lowest value at 3 am (28). We can imagine that traffic is heavier during the morning and evening rush hours, when people are travelling to and from work, and lighter at night.
+Most accidents happened on principal roads (1,968) and minor roads (1,394), while motorways (158) and other roads (115) are much less represented. Motorcycles (1,546) and bicycles (1,168) are involved in many more accidents than pedestrians (445). An accident can involve several of them, so these bars do not add up to 3,635. Finally, 985 accidents (27.1%) happened in the dark and 2,650 in daylight.
+ 
+### Accident Types
+ 
+```{python}
+#| label: fig-types
+#| fig-cap: "Number of accidents by type of accident"
+order = accidents_meteo["AccidentType"].value_counts().index
+ 
+plt.figure(figsize=(10, 6))
+ax = sns.countplot(y=accidents_meteo["AccidentType"], order=order, color="tab:blue")
+ax.bar_label(ax.containers[0], fontsize=9, padding=3)   # numbers on the bars
+ax.margins(x=0.1)
+plt.title("Number of accidents by type of accident")
+plt.xlabel("Number of accidents")
+plt.ylabel("")
+plt.tight_layout()
+plt.show()
+```
+ 
+As @fig-types shows, the most frequent type is the skidding or self-accident (1,138 accidents, 31.3%), followed by the rear-end collision (591, 16.3%). The accidents when turning left or right (427) and the accidents involving pedestrians (425) come next. At the other end, head-on collisions (103), parking accidents (78) and the category "Other" (52) are rare.
+ 
+### Accident Severity
+ 
+```{python}
+#| label: fig-severity
+#| fig-cap: "Number of accidents by severity (2023-2025)"
+plt.figure(figsize=(8, 5))
+ax = sns.countplot(data=accidents_meteo, x="SevereOrFatal", color="tab:blue")
+ax.bar_label(ax.containers[0], fontsize=11, padding=3)   # numbers on top of the bars
+ax.margins(y=0.1)
+plt.xticks([0, 1], ["Light", "Severe or fatal"])
+plt.title("Number of accidents by severity (2023-2025)")
+plt.xlabel("Severity")
+plt.ylabel("Number of accidents")
+plt.show()
+```
+ 
+In @fig-severity, two thirds of the accidents are light (2,394, 65.9%) and one third are severe or fatal (1,241, 34.1%). Among these 1,241 accidents, only 34 are fatal, which is why we grouped them with the severe ones. This also tells us that the two classes are not balanced: a model that always predicts a light accident would already be right in 65.9% of the cases, which is the baseline for our classification model (see the Methods section).
+ 
+## Bivariate Analysis
+The univariate analysis described each variable separately. In this part, we look at how the variables are related to each other, and especially at what is related to the **number** of accidents and to their **severity** (the share of severe or fatal accidents, whose average is 34.1% in our data). We follow three themes: time, road and people involved, and weather and light. Before starting, we create a few helper variables.
+ 
+```{python}
+#| label: eda-helper-variables
+ 
+# Readable label and percentage version of the severity (the mean of SeverePct is the % of severe or fatal accidents)
+accidents_meteo["Severity"] = accidents_meteo["SevereOrFatal"].map({0: "Light", 1: "Severe or fatal"})
+accidents_meteo["SeverePct"] = accidents_meteo["SevereOrFatal"] * 100
+average = accidents_meteo["SeverePct"].mean()
+ 
+weekdays = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+ 
+# Weekday or weekend, moment of the day, two-wheeler involved or not
+accidents_meteo["DayType"] = np.where(accidents_meteo["WeekDay"].isin(["Saturday", "Sunday"]), "Weekend", "Weekday")
+accidents_meteo["TimeOfDay"] = pd.cut(accidents_meteo["Hour"], bins=[-1, 5, 9, 15, 19, 23],
+    labels=["Night\n(0-5h)", "Morning\n(6-9h)", "Day\n(10-15h)", "Evening\n(16-19h)", "Late evening\n(20-23h)"])
+accidents_meteo["TwoWheeler"] = np.where(accidents_meteo["Motorcycle"].astype(bool) | accidents_meteo["Bicycle"].astype(bool),
+                                         "Two-wheeler involved", "No two-wheeler")
+day_colors = {"Weekday": "tab:blue", "Weekend": "lightblue"}
+```
+ 
+### Time: when do accidents happen?
+The univariate part showed the number of accidents by weekday and by hour separately. In @fig-weekday-hour, we combine the two, to see whether the daily pattern is the same every day of the week.
+ 
+```{python}
+#| label: fig-weekday-hour
+#| fig-cap: "Number of accidents by weekday and hour of the day (2023-2025)"
+# Number of accidents for each combination of weekday and hour
+weekday_hour = pd.crosstab(accidents_meteo["WeekDay"], accidents_meteo["Hour"]).reindex(weekdays)
+ 
+plt.figure(figsize=(14, 4))
+sns.heatmap(weekday_hour, cmap="Blues", linewidths=0.5, cbar_kws={"label": "Number of accidents"})
+plt.title("Number of accidents by weekday and hour of the day (2023-2025)")
+plt.xlabel("Hour of the day (e.g. 17 = 17h-18h)")
+plt.ylabel("")
+plt.show()
+```
+ 
+```{python}
+#| label: eda-check-weekday-hour
+#| output: false
+# Numbers quoted in the text below
+# Share of Monday-Friday accidents during rush hours (7h-9h and 16h-19h)
+weekday_acc = accidents_meteo[~accidents_meteo["WeekDay"].isin(["Saturday", "Sunday"])]
+rush = weekday_acc["Hour"].isin([7, 8, 16, 17, 18])
+print("Share of Monday-Friday accidents during rush hours:", round(rush.mean() * 100, 1), "%")
+print("Share of the day covered by these 5 hours:", round(5 / 24 * 100, 1), "%")
+ 
+# Share of accidents between 0h and 6h, on weekdays and on weekends
+weekend_acc = accidents_meteo[accidents_meteo["WeekDay"].isin(["Saturday", "Sunday"])]
+print("Night accidents (0h-6h), weekdays:", round((weekday_acc["Hour"] <= 5).mean() * 100, 1), "%")
+print("Night accidents (0h-6h), weekends:", round((weekend_acc["Hour"] <= 5).mean() * 100, 1), "%")
+```
+ 
+From Monday to Friday, the pattern is the same every day, with a peak in the morning (7h-9h) and a higher one in the evening (16h-19h), the maximum being on Friday between 17h and 18h (71 accidents). These five rush hours represent 41.4% of the accidents of the week, while they cover only 20.8% of the day. On Saturday and Sunday, the morning peak disappears and the accidents are spread over the day, with many more accidents at night: 19.7% of the weekend accidents happen between midnight and 6h, against 4.4% during the week. This confirms that the weekly pattern seen in the univariate part is related to commuting, and it adds a second pattern, the weekend nights.
+We also wanted to know if the seasonal pattern is the same for light and for severe or fatal accidents. @fig-monthly shows the monthly evolution of the two groups.
+ 
+```{python}
+#| label: fig-monthly
+#| fig-cap: "Monthly evolution of light and severe or fatal accidents (2023-2025)"
+# Number of accidents per month, by severity group
+monthly = accidents_meteo.groupby(["Year", "Month", "Severity"]).size().unstack("Severity").reset_index()
+monthly["Date"] = pd.to_datetime(monthly[["Year", "Month"]].assign(day=1))
+ 
+plt.figure(figsize=(12, 4))
+sns.lineplot(data=monthly, x="Date", y="Light", marker="o", label="Light", color="lightblue")
+sns.lineplot(data=monthly, x="Date", y="Severe or fatal", marker="o", label="Severe or fatal", color="tab:blue")
+plt.title("Monthly evolution of light and severe or fatal accidents (2023-2025)")
+plt.xlabel("")
+plt.ylabel("Number of accidents")
+plt.ylim(0)
+plt.legend()
+plt.show()
+```
+ 
+```{python}
+#| label: eda-check-monthly
+#| output: false
+# Numbers quoted in the text below
+# Share of severe or fatal accidents in each month (%)
+print(accidents_meteo.groupby("Month")["SeverePct"].mean().round(1))
+```
+ 
+The number of severe or fatal accidents is lower than the number of light accidents in every month, and the two curves move together: they peak in spring and early summer (in May 2023, 84 light and 55 severe or fatal accidents; in May 2025, 105 and 58) and fall in winter. The last months of 2025 are particularly low (in December 2025, 28 light and 16 severe or fatal accidents), lower than the same months of 2023 and 2024.  The share of severe or fatal accidents stays between 30.1% (April) and 39.1% (August) in every month of the year, with no clear seasonal pattern. So the months with more accidents are not the months with more severe accidents. What changes with the season is rather who is on the road, as @fig-users-month shows.
+ 
+```{python}
+#| label: fig-users-month
+#| fig-cap: "Share of accidents involving each type of road user, by month"
+users_month = accidents_meteo.groupby("Month")[["Bicycle", "Motorcycle", "Pedestrian"]].mean() * 100
+users_month = users_month.reset_index().melt(id_vars="Month", var_name="User", value_name="Share")
+ 
+plt.figure(figsize=(10, 4))
+sns.lineplot(data=users_month, x="Month", y="Share", hue="User", marker="o",
+             palette={"Bicycle": "tab:blue", "Motorcycle": "lightblue", "Pedestrian": "navy"})
+plt.xticks(range(1, 13))
+plt.title("Share of accidents involving each type of road user, by month")
+plt.xlabel("Month")
+plt.ylabel("% of accidents of the month")
+plt.legend(title="")
+plt.show()
+```
+ 
+The share of accidents involving a bicycle goes from 21.5% in December to 38.5% in August, while the share involving a pedestrian is higher in winter (18.3% in January) than in summer (8.4% in July). Motorcycles stay between 35.6% and 48.9% all year. In the summer, there are probably more cyclists on the road, and in the winter more pedestrians relative to the other users, but we do not have data on the number of people travelling, so we cannot say if the risk changes.
+Finally, we look at the severity during the day. @fig-severity-time compares the share of severe or fatal accidents at different moments of the day, on weekdays and on weekends.
+ 
+```{python}
+#| label: fig-severity-time
+#| fig-cap: "Share of severe or fatal accidents by time of day"
+plt.figure(figsize=(10, 4))
+ax = sns.barplot(data=accidents_meteo, x="TimeOfDay", y="SeverePct", hue="DayType", palette=day_colors, errorbar=None)
+plt.axhline(average, color="grey", linestyle="--", label="Average")
+for c in ax.containers:
+    ax.bar_label(c, fmt="%.1f", fontsize=9, padding=2)   # values on the bars
+plt.title("Share of severe or fatal accidents by time of day")
+plt.xlabel("")
+plt.ylabel("% severe or fatal")
+plt.legend(title="")
+plt.show()
+```
+ 
+The severity is higher at night (37.7% on weekdays and 41.0% on weekends) and on weekend mornings (46.7%, but only 60 accidents), and lower in the evening (31.7% on weekdays). A possible explanation is that there is less traffic at night but higher speeds, but we cannot test this with our data. To sum up, time clearly explains **when** accidents happen (commuting hours and weekend nights), but much less **how severe** they are, except at night.
+ 
+### Road and people: where do accidents happen and who is involved?
+After the time, we look at the place. We first map the location of each accident to see where they concentrate in the canton (@fig-map). The map is interactive: you can zoom and hover over the points to see the details of an accident.
+ 
+```{python}
+#| label: fig-map
+#| fig-cap: "Injury-related road accidents in the Canton of Geneva (2023-2025)"
+map_data = accidents_meteo.sort_values("SevereOrFatal")   # light first, severe on top
+ 
+fig = px.scatter_map(map_data, lat="lat", lon="lon", color="Severity",
+                     color_discrete_map={"Light": "#74a9e0", "Severe or fatal": "red"},
+                     hover_data={"AccidentType": True, "RoadType": True, "SpeedLimit": True,
+                                 "Year": True, "Hour": True, "lat": False, "lon": False},
+                     zoom=10.5, height=600, opacity=0.7,
+                     title="Injury-related road accidents in the Canton of Geneva (2023-2025)")
+fig.update_traces(marker=dict(size=7))
+fig.update_layout(map_style="carto-positron", legend_title_text="")
+fig.show()
+```
+ 
+The accidents are not spread evenly: they follow the road network and are concentrated in the urban area. 73.7% of them (2,680 accidents) are located in the 8 km × 8 km area around the city centre of Geneva, which is the area shown in @fig-speed-map. The map shows a very dense core in the centre of Geneva, around the Rhone and the lake, and lines of accidents along the main roads that leave the city, for example towards Vernier and Meyrin in the north-west, Plan-les-Ouates in the south, Thônex in the east and along the lake towards Versoix. The rural west of the canton has only a few accidents. Severe or fatal accidents (in red) are found all over the network and not only in one area. As the red points are drawn on top of the blue ones, the dense areas can look more severe than they are, so the map shows where accidents happen but not where they are the most severe. @fig-speed-map adds the speed limits of the roads to the accidents of this area.
+ 
+```{python}
+#| label: fig-speed-map
+#| fig-cap: "Accidents and speed limits, city of Geneva (2023-2025)"
+acc_geo = gpd.GeoDataFrame(accidents_meteo,
+                       geometry=gpd.points_from_xy(accidents_meteo["E"], accidents_meteo["N"]),
+                       crs="EPSG:2056")
+ 
+fig, ax = plt.subplots(figsize=(10, 10))
+speed.plot(ax=ax, column="VITESSE", categorical=True, cmap="viridis_r",
+           linewidth=0.7, legend=True, legend_kwds={"title": "Speed limit (km/h)"})
+acc_geo[acc_geo["SevereOrFatal"] == 0].plot(ax=ax, color="white", markersize=12, alpha=0.9,
+                                    edgecolor="black", linewidth=0.5, label="Light")
+acc_geo[acc_geo["SevereOrFatal"] == 1].plot(ax=ax, color="red", markersize=20, alpha=1,
+                                    edgecolor="black", linewidth=0.6, label="Severe or fatal")
+ax.set_xlim(2496000, 2504000); ax.set_ylim(1114000, 1122000)   # city centre zoom
+ax.set_axis_off()
+ax.set_title("Accidents and speed limits, city of Geneva (2023-2025)")
+speed_legend = ax.get_legend()
+ax.add_artist(speed_legend)
+ 
+# second legend for the accidents
+accident_handles = [
+    Line2D([0], [0], marker="o", color="w", markerfacecolor="white", markeredgecolor="black",
+           markersize=7, label="Light"),
+    Line2D([0], [0], marker="o", color="w", markerfacecolor="red", markeredgecolor="black",
+           markersize=9, label="Severe or fatal"),
+]
+ax.legend(handles=accident_handles, title="Accidents", loc="lower left", frameon=True)
+plt.show()
+```
+ 
+```{python}
+#| label: eda-check-speed-map
+#| output: false
+# Numbers quoted in the text below
+# Share of accidents in the city-centre area
+in_city = accidents_meteo[(accidents_meteo["E"].between(2496000, 2504000)) & (accidents_meteo["N"].between(1114000, 1122000))]
+print(len(in_city), round(len(in_city) / len(accidents_meteo) * 100, 1), "%")
+```
+ 
+@fig-speed-map shows that the accidents follow the main roads. Most of them are on roads limited to 50 km/h (in blue-grey), which form the main axes of the city, and on some faster roads (60-80 km/h, in purple) at the edge of the area. The residential streets limited to 30 km/h (in green) are very numerous but have only few accidents. If we use the length of the zones of the SITG layer as a rough measure of the road network, roads limited to 30 km/h or less represent about 34% of the network but only 11.2% of the accidents, whereas roads limited to 40-50 km/h represent about 44% of the network and 71.4% of the accidents (@tbl-speed-network). The main axes also have much more traffic, which we do not observe, so this does not mean that these roads are more dangerous.
+ 
+```{python}
+#| label: tbl-speed-network
+#| tbl-cap: "Share of the road network and share of the accidents, by speed limit"
+# Share of the road network (length of the zones) and share of the accidents, by speed band
+bands = [-1, 30, 50, 80]
+labels = ["≤ 30", "40–50", "60–80"]
+ 
+network = pd.cut(speed["VITESSE"], bins=bands, labels=labels)
+network_share = (speed.groupby(network, observed=True)["SHAPE_LEN"].sum() / speed["SHAPE_LEN"].sum() * 100).round(1)
+ 
+acc_band = pd.cut(accidents_meteo["SpeedLimit"], bins=bands, labels=labels).dropna()
+accident_share = (acc_band.value_counts(normalize=True) * 100).round(1)
+ 
+table_speed = pd.DataFrame({"Share of network length (%)": network_share, "Share of accidents (%)": accident_share})
+table_speed.index.name = "Speed limit (km/h)"
+display(Markdown(md_table(table_speed, index=True)))
+```
+ 
+We then wondered if the speed limit is related to the severity. We grouped the speed limits in three bands (@fig-speed-severity); the accidents on motorways and the 80 accidents without a matching road are left out here only (n = 3,397).
+ 
+```{python}
+#| label: fig-speed-severity
+#| fig-cap: "Share of severe or fatal accidents by speed limit"
+accidents_meteo["SpeedBand"] = pd.cut(accidents_meteo["SpeedLimit"], bins=[-1, 30, 50, 80],
+                                      labels=["≤ 30 (incl. pedestrian zones)", "40–50", "60–80"])
+sp = accidents_meteo.dropna(subset=["SpeedBand"])   # motorways and unmatched excluded here only
+ 
+plt.figure(figsize=(8, 4))
+ax = sns.barplot(data=sp, x="SpeedBand", y="SeverePct", errorbar=("ci", 95), color="tab:blue")
+plt.axhline(average, color="grey", linestyle="--", label="Average")
+ax.bar_label(ax.containers[0], fmt="%.1f", fontsize=9, padding=8)   # values on the bars
+plt.title("Share of severe or fatal accidents by speed limit")
+plt.xlabel("Speed limit (km/h)")
+plt.ylabel("% severe or fatal")
+plt.legend()
+plt.show()
+```
+ 
+```{python}
+#| label: eda-check-speed-severity
+#| output: false
+# Numbers quoted in the text below
+# Number of accidents and share of severe or fatal accidents in each band
+print(sp.groupby("SpeedBand", observed=True)["SeverePct"].agg(["count", "mean"]).round(1))
+ 
+# Chi-square test of independence
+table = pd.crosstab(sp["SpeedBand"], sp["SevereOrFatal"])
+chi2, p, dof, exp = chi2_contingency(table)
+v = (chi2 / (table.values.sum() * (min(table.shape) - 1))) ** 0.5
+print(f"n = {len(sp)}, chi-square p = {p:.4f}, Cramér's V = {v:.3f}")
+```
+ 
+The share of severe or fatal accidents is 33.7% on roads limited to 30 km/h or less (380 accidents), 33.7% on roads limited to 40-50 km/h (2,424 accidents) and 37.9% on roads limited to 60-80 km/h (593 accidents). The higher share on the faster roads goes in the direction we expected, but the difference is small and not statistically significant (chi-square test, p = 0.138; Cramér's V = 0.034). We do not know how many vehicles drive on each type of road, so we cannot compare the risk of the roads, only the severity of the accidents that happened there.
+The speed limit does not tell us much, so we look at the type of road itself (@fig-road-severity).
+ 
+```{python}
+#| label: fig-road-severity
+#| fig-cap: "Severity of accidents by road type (% of each road type)"
+# % of each severity within each road type (each row = 100%). normalize="index" lets us compare road types with very different numbers of accidents
+road_severity = pd.crosstab(accidents_meteo["RoadType"], accidents_meteo["SeverityCategory"], normalize="index") * 100
+road_severity = road_severity[["Accident with light injuries", "Accident with severe injuries", "Accident with fatalities"]]
+ 
+plt.figure(figsize=(9, 4))
+sns.heatmap(road_severity, annot=True, fmt=".1f", cmap="Blues")
+plt.title("Severity of accidents by road type (% of each road type)")
+plt.xlabel("")
+plt.ylabel("")
+plt.yticks(rotation=0)
+plt.xticks(rotation=30, ha="right")
+plt.show()
+```
+ 
+Motorways stand out: 77.2% of the accidents are light, against 61.7% to 66.8% on the other road types, and 21.5% are severe, against 32.9% to 37.4%. Principal roads (34.1% severe and 1.4% fatal) and minor roads (32.9% and 0.3%) are close to each other. Fatal accidents are very rare in every category, which limits what we can say about them (34 in total).
+To understand why motorway accidents are less often severe, we look at who is involved and at the types of accidents on each road type.
+ 
+```{python}
+#| label: fig-road-twowheeler
+#| fig-cap: "Share of severe or fatal accidents by road type, with and without two-wheelers"
+road_order = ["Motorway", "Minor road", "Principal road", "Other"]
+ 
+plt.figure(figsize=(10, 4))
+ax = sns.barplot(data=accidents_meteo, x="RoadType", y="SeverePct", hue="TwoWheeler", order=road_order,
+                 hue_order=["No two-wheeler", "Two-wheeler involved"], errorbar=None,
+                 palette={"No two-wheeler": "lightblue", "Two-wheeler involved": "tab:blue"})
+plt.axhline(average, color="grey", linestyle="--", label="Average")
+for c in ax.containers:
+    ax.bar_label(c, fmt="%.1f", fontsize=9, padding=2)   # values on the bars
+plt.title("Share of severe or fatal accidents by road type, with and without two-wheelers")
+plt.xlabel("")
+plt.ylabel("% severe or fatal")
+plt.legend(title="")
+plt.show()
+```
+ 
+```{python}
+#| label: eda-check-road-twowheeler
+#| output: false
+# Numbers quoted in the text below
+# Number of accidents in each group
+print(accidents_meteo.groupby(["RoadType", "TwoWheeler"])["SeverePct"].agg(["count", "mean"]).round(1))
+```
+ 
+@fig-road-twowheeler shows that a two-wheeler (a bicycle or a motorcycle) is involved in 2,643 accidents (72.7%), and that these accidents are clearly more often severe or fatal than the others (38.2% against 23.4%). This is true on every road type. On motorways, the share is 42.6% when a two-wheeler is involved (61 accidents) against 10.3% when none is involved (97 accidents). So the lower severity of motorway accidents seems to come mainly from the fact that few two-wheelers are involved, and not from the motorway itself. These groups are small, so the percentages must be read with care.
+ 
+```{python}
+#| label: fig-type-road
+#| fig-cap: "Type of accident on each road type"
+type_by_road = pd.crosstab(accidents_meteo["AccidentType"], accidents_meteo["RoadType"], normalize="columns") * 100
+type_by_road = type_by_road[["Motorway", "Principal road", "Minor road", "Other"]]
+ 
+plt.figure(figsize=(9, 6))
+sns.heatmap(type_by_road, annot=True, fmt=".1f", cmap="Blues", cbar_kws={"label": "% of accidents"})
+plt.title("Type of accident on each road type")
+plt.xlabel("")
+plt.ylabel("")
+plt.show()
+```
+ 
+The types of accidents also depend on the road (@fig-type-road). Half of the motorway accidents are rear-end collisions (50.0%) and a third are skidding or self-accidents (34.2%), while there are no pedestrian accidents. On the contrary, 35.7% of the accidents on "Other" roads involve pedestrians. Principal and minor roads have a more diverse mix, including more accidents when turning or when crossing the lane. As the type of accident is related to the road, we look next at its link with severity.
+ 
+```{python}
+#| label: fig-type-severity
+#| fig-cap: "Share of severe or fatal accidents by type of accident"
+type_table = accidents_meteo.groupby("AccidentType").agg(
+    accidents=("SeverePct", "count"),
+    pct_severe_or_fatal=("SeverePct", "mean"),
+).sort_values("pct_severe_or_fatal", ascending=False).round(1)
+ 
+plt.figure(figsize=(10, 5))
+ax = sns.barplot(data=accidents_meteo, x="SeverePct", y="AccidentType", order=type_table.index, color="tab:blue", errorbar=None)
+plt.axvline(average, color="grey", linestyle="--", label="Average")
+ax.bar_label(ax.containers[0], fmt="%.1f", fontsize=9, padding=3)   # values on the bars
+ax.margins(x=0.1)
+plt.title("Share of severe or fatal accidents by type of accident")
+plt.xlabel("% of accidents that are severe or fatal")
+plt.ylabel("")
+plt.legend(loc="lower right")
+plt.show()
+```
+ 
+```{python}
+#| label: eda-check-type-severity
+#| output: false
+# Numbers quoted in the text below
+print(type_table)
+ 
+# Skidding or self-accidents: share involving a two-wheeler, and severity with and without a two-wheeler
+skid = accidents_meteo[accidents_meteo["AccidentType"] == "Accident with skidding or self-accident"]
+print(round((skid["TwoWheeler"] == "Two-wheeler involved").mean() * 100, 1), "%")
+print(skid.groupby("TwoWheeler")["SeverePct"].mean().round(1))
+```
+ 
+As @fig-type-severity shows, the most severe types are the skidding or self-accidents (45.6% severe or fatal, 1,138 accidents) and the head-on collisions (44.7%, 103 accidents), far above the average of 34.1%. At the other end, rear-end collisions are the least severe (22.8%), which is consistent with the fact that they are the most frequent type on motorways. Most of the skidding or self-accidents involve a two-wheeler (74.4%), and they are much more often severe or fatal in that case (51.4% against 28.9%), so the type of accident and the road user are linked. @fig-actors looks at the road users directly.
+ 
+```{python}
+#| label: fig-actors
+#| fig-cap: "Share of severe or fatal accidents depending on who is involved"
+# One row per accident and per actor: the 3 True/False columns become "Actor" and "Involved" (wide to long format)
+actors = accidents_meteo.melt(id_vars=["SeverePct"],
+                              value_vars=["Pedestrian", "Bicycle", "Motorcycle"],
+                              var_name="Actor", value_name="Involved")
+actors["Involved"] = actors["Involved"].map({True: "Involved", False: "Not involved"})
+ 
+plt.figure(figsize=(8, 4))
+ax = sns.barplot(data=actors, x="Actor", y="SeverePct", hue="Involved",
+                 hue_order=["Not involved", "Involved"], errorbar=None,
+                 palette={"Not involved": "lightblue", "Involved": "tab:blue"})
+plt.axhline(average, color="grey", linestyle="--", label="Average")
+for c in ax.containers:
+    ax.bar_label(c, fmt="%.1f", fontsize=9, padding=2)   # values on the bars
+plt.title("Share of severe or fatal accidents depending on who is involved")
+plt.xlabel("")
+plt.ylabel("% severe or fatal")
+plt.legend(title="", loc="lower right")
+plt.show()
+```
+ 
+```{python}
+#| label: eda-check-actors
+#| output: false
+# Numbers quoted in the text below
+print(actors.groupby(["Actor", "Involved"])["SeverePct"].agg(["count", "mean"]).round(1))
+```
+ 
+When a bicycle is involved, 40.3% of the accidents are severe or fatal, against 31.2% when it is not. For motorcycles, the figures are 36.3% against 32.6%. Surprisingly, the share is almost the same whether a pedestrian is involved (34.6%) or not (34.1%). In this part, the road user and the type of accident are therefore more closely related to severity than the road type or the speed limit.
+ 
+### Weather and light: under which conditions do accidents happen?
+We suspected that bad weather could make accidents more severe. We start by comparing the weather at the time of the accident for light and for severe or fatal accidents. @tbl-weather-severity gives the mean of each weather variable.
+ 
+```{python}
+#| label: tbl-weather-severity
+#| tbl-cap: "Mean of the weather variables for light and for severe or fatal accidents"
+weather_vars = ["temperature", "humidity", "wind_speed", "sunshine"]
+ 
+# Mean of each weather variable, for light vs severe or fatal accidents
+sev_means = accidents_meteo.groupby("Severity")[weather_vars].mean().round(2)
+sev_means.columns = ["temperature (°C)", "humidity (%)", "wind_speed (km/h)", "sunshine (min/h)"]
+display(Markdown(md_table(sev_means, index=True)))
+```
+ 
+The values are almost identical in the two groups. @fig-weather-box and @fig-weather-kde show the full distributions and confirm that they overlap almost completely.
+ 
+```{python}
+#| label: fig-weather-box
+#| fig-cap: "Weather at the time of the accident, by severity"
+severity_order = ["Light", "Severe or fatal"]
+severity_colors = {"Light": "lightblue", "Severe or fatal": "tab:blue"}
+units = {"temperature": "°C", "precipitation": "mm", "humidity": "%",
+         "wind_speed": "km/h", "sunshine": "minutes of sun in the hour"}
+ 
+fig, axes = plt.subplots(1, 4, figsize=(20, 5))
+for ax, var in zip(axes, weather_vars):
+    sns.boxplot(data=accidents_meteo, x="Severity", y=var, hue="Severity",
+                order=severity_order, palette=severity_colors, ax=ax)
+    ax.set_title(var.replace("_", " ").capitalize())
+    ax.set_xlabel("")
+    ax.set_ylabel(units[var])
+plt.suptitle("Weather at the time of the accident, by severity")
+plt.tight_layout()
+plt.show()
+```
+ 
+```{python}
+#| label: fig-weather-kde
+#| fig-cap: "Temperature and humidity by severity"
+fig, axes = plt.subplots(1, 2, figsize=(14, 4))
+ 
+sns.kdeplot(data=accidents_meteo, x="temperature", hue="Severity", fill=True, common_norm=False,
+            hue_order=severity_order, palette=severity_colors, ax=axes[0])
+axes[0].set_title("Temperature by severity")
+axes[0].set_xlabel("Temperature (°C)")
+ 
+sns.kdeplot(data=accidents_meteo, x="humidity", hue="Severity", fill=True, common_norm=False,
+            hue_order=severity_order, palette=severity_colors, ax=axes[1])
+axes[1].set_title("Humidity by severity")
+axes[1].set_xlabel("Humidity (%)")
+ 
+plt.tight_layout()
+plt.show()
+```
+ 
+We find the same result for rain and for darkness. For the rain, we call "Rain" the accidents for which the average precipitation of the time slot is above 0 mm (1,313 accidents, 36.1%). The share of severe or fatal accidents is 34.4% with rain and 34.0% without. For the darkness, it is 35.5% in the dark and 33.6% in daylight. As the weather values are averages of several days, this comparison is approximate, but nothing suggests that the weather or the light change the severity of an accident.
+ 
+```{python}
+#| label: eda-rain-light
+#| output: false
+# "Rain" if it rained in the time slot of the accident (average precipitation above 0), "No rain" otherwise
+accidents_meteo["Rain"] = (accidents_meteo["precipitation"] > 0).map({True: "Rain", False: "No rain"})
+print(accidents_meteo["Rain"].value_counts())
+print(pd.crosstab(accidents_meteo["Rain"], accidents_meteo["Severity"], normalize="index").round(3) * 100)
+ 
+# Light conditions
+accidents_meteo["Light"] = accidents_meteo["dark"].map({0: "Day", 1: "Dark"})
+print(accidents_meteo.groupby("Light")["SeverePct"].mean().round(1))
+```
+ 
+Weather and darkness do not change the severity, but they may change the **type** of accident. In @fig-type-conditions, each column sums to 100%: for example, the "Dark" column shows how the accidents that happened in the dark are distributed across the types.
+ 
+```{python}
+#| label: fig-type-conditions
+#| fig-cap: "Type of accident by light and rain conditions (% of each column)"
+# % of each accident type within each condition (each column = 100%)
+type_light = pd.crosstab(accidents_meteo["AccidentType"], accidents_meteo["Light"], normalize="columns") * 100
+type_rain = pd.crosstab(accidents_meteo["AccidentType"], accidents_meteo["Rain"], normalize="columns") * 100
+ 
+# Put the 4 columns side by side, sorted from the most frequent type in the dark to the least
+type_conditions = pd.concat([type_light[["Day", "Dark"]], type_rain[["No rain", "Rain"]]], axis=1)
+type_conditions = type_conditions.sort_values("Dark", ascending=False)
+ 
+plt.figure(figsize=(9, 6))
+sns.heatmap(type_conditions, annot=True, fmt=".1f", cmap="Blues", cbar_kws={"label": "% of accidents"})
+plt.title("Type of accident by light and rain conditions (% of each column)")
+plt.xlabel("")
+plt.ylabel("")
+plt.show()
+```
+ 
+Darkness has a clear effect on the types: skidding or self-accidents represent 43.2% of the accidents in the dark against 26.9% in daylight, while rear-end collisions (13.4% against 17.3%) and accidents when overtaking or changing lanes (5.6% against 9.7%) are less frequent. With rain, the differences are smaller: accidents when turning left or right (13.6% against 10.7%) and accidents involving pedestrians (13.1% against 10.9%) are a bit more frequent, and rear-end collisions a bit less (14.5% against 17.2%).
+Why do the weather variables explain so little? @fig-correlation shows the correlations between the weather variables, the darkness, the hour and the severity.
+ 
+```{python}
+#| label: fig-correlation
+#| fig-cap: "Correlation between weather, darkness, hour and severity"
+corr_vars = ["temperature", "precipitation", "humidity", "wind_speed", "sunshine", "dark", "Hour", "SevereOrFatal"]
+corr = accidents_meteo[corr_vars].corr()
+mask = np.triu(np.ones_like(corr, dtype=bool))   # show only the lower half
+ 
+plt.figure(figsize=(8, 6))
+sns.heatmap(corr, mask=mask, annot=True, fmt=".2f", cmap="coolwarm", vmin=-1, vmax=1,
+            cbar_kws={"label": "Correlation"})
+plt.title("Correlation between weather, darkness, hour and severity")
+plt.xticks(rotation=30, ha="right")
+plt.show()
+```
+ 
+The correlation of each weather variable with the severity is close to 0 (between -0.04 and 0.02), which confirms what we saw. On the contrary, the weather variables are strongly related to each other and to the moment of the day: humidity is negatively correlated with temperature (-0.72) and with sunshine (-0.66), and positively with darkness (0.54), and sunshine is negatively correlated with darkness (-0.63). This means that our weather variables partly measure the time of the day and the season, which makes it difficult to separate the effect of the weather from the effect of the time. @fig-pairplot shows the same relations with scatter plots.
+ 
+```{python}
+#| label: fig-pairplot
+#| fig-cap: "Relationships between weather variables, by severity"
+g = sns.pairplot(accidents_meteo, vars=weather_vars,
+                 hue="Severity", hue_order=severity_order,
+                 palette=severity_colors,
+                 plot_kws={"alpha": 0.4, "s": 10}, corner=True)
+g.fig.suptitle("Relationships between weather variables, by severity", y=1.02)
+plt.show()
+```
+ 
+The scatter plots show that the points of light and of severe or fatal accidents are mixed everywhere, and that humidity decreases clearly when the temperature increases. Finally, we look at the **number** of accidents and not only at their severity. [TO COMPLETE: introduction of the new figure for research question 1.3.]
+[FIGURE TO ADD HERE: graph for research question 1.3 (label fig-rq13)]
+[TO COMPLETE: interpretation of the new figure. Link it to the previous results: weather does not change the severity, but it may be related to the number or the type of accidents.]
+ 
+### What the exploration tells us for the next step
+The exploration shows a clear story. Accidents happen mostly at commuting hours and on weekend nights, mostly in the urban area and on principal and minor roads, and in every month of the year. Their severity depends much more on **who** and **what** is involved than on the weather. @tbl-summary summarises which variables seem related to severity and are therefore the most promising for the models of the Methods section.
+ 
+ 
+| Variable | What we observe | Link with severity |
+|:---|:---|:---|
+| Two-wheeler involved | 38.2% severe or fatal with a two-wheeler, 23.4% without (bicycle: 40.3% against 31.2%) | Strong |
+| Type of accident | From 22.8% (rear-end) to 45.6% (skidding or self-accident) | Strong |
+| Road type | 22.8% on motorways, between 33.2% and 38.3% on other roads | Moderate (partly explained by the road users) |
+| Time of day | Higher at night and on weekend mornings (37.7% to 46.7%) | Moderate |
+| Speed limit | 33.7% up to 50 km/h, 37.9% at 60-80 km/h (p = 0.138) | Weak, not significant |
+| Weather (temperature, precipitation, humidity, wind, sunshine) | Very small differences between light and severe accidents (@tbl-weather-severity) | None visible |
+| Darkness | 35.5% in the dark, 33.6% in daylight | Very weak |
+ 
+: Variables that seem related to the severity of an accident {#tbl-summary}
+ 
+Because the time, the weather and the light are strongly related to each other, and because the severity is related to the type of accident and to the road users, a model that predicts the severity should not be expected to perform very well. We test these relations with statistical tests and with classification models in the Methods section.
