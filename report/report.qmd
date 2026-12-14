@@ -57,6 +57,14 @@ execute:
   warning: false
   # Note: echo setting is controlled per-format above (HTML, PDF, DOCX)
 ---
+```{=html}
+<style>
+.cell-output-display img, .quarto-figure img, figure img {
+  max-width: 100% !important;
+  height: auto !important;
+}
+</style>
+```
 
 ```{python}
 #| include: false

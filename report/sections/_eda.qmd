@@ -7,35 +7,10 @@ import matplotlib.pyplot as plt
 import seaborn as sns
 import plotly.express as px
 from matplotlib.lines import Line2D
-from scipy.stats import chi2_contingency, pearsonr
+from scipy.stats import chi2_contingency, pearsonr   # (weekdays is defined in the Data section)
 ```
 
-In this section, we explore our final dataset to understand what our data looks like before answering the research questions. We start with a first overview and with the variables taken one by one (univariate analysis). We then look at the relations between variables (bivariate analysis). Instead of going research question by research question, we follow one story with three themes: when accidents happen, where they happen and who is involved, and under which weather and light conditions they happen. We end with the variables that could help us to anticipate the severity of an accident.
-
-## First Overview of the Data
-This first part allows us to have a better understanding of the type of data we are working with. Our final dataset has 3,635 observations and 23 variables, and the only missing values are the speed limits of 238 accidents (@sec-missing). @tbl-weather-stats gives the descriptive statistics of the numerical weather variables.
-
-The weather values are averages of several days, so they are smoother than hourly measurements. For about two thirds of the accidents (63.9%), the average precipitation of the time slot is 0 mm, which is why the median and the 25th percentile of precipitation are 0. Each of our categorical variables has a clear and limited number of categories: 3 for the severity category, 4 for the road type, 10 for the accident type and 7 for the weekday.
-
-```{python}
-#| label: tbl-weather-stats
-#| tbl-cap: "Descriptive statistics of the weather variables"
-stats = accidents_meteo[weather_variables].describe().round(2)
-stats = stats.astype(object)
-stats.loc["count"] = accidents_meteo[weather_variables].count().astype(int)
-stats.index.name = "Statistic"
-display(Markdown(md_table(stats, index=True)))
-```
-
-```{python}
-#| label: eda-check-overview
-#| output: false
-# Numbers quoted in the text above
-print("Shape:", accidents_meteo.shape)
-print("Share of accidents with no precipitation in the time slot:", round((accidents_meteo["precipitation"] == 0).mean() * 100, 1), "%")
-for col in ["SeverityCategory", "RoadType", "AccidentType", "WeekDay"]:
-    print(f"{col}: {accidents_meteo[col].nunique()} categories")
-```
+In this section, we explore our final dataset to understand what our data looks like before answering the research questions. We start with the variables taken one by one (univariate analysis). We then look at the relations between variables (bivariate analysis). Instead of going research question by research question, we follow one story with three themes: when accidents happen, where they happen and who is involved, and under which weather and light conditions they happen. We end with the variables that could help us to anticipate the severity of an accident.
 
 ## Univariate Analysis
 In this part, we present the variables of our final dataset in relation to the number of accidents. We chose three figures: an overview of the accidents (time, road, people and light), the types of accidents and the severity.
@@ -45,7 +20,6 @@ In this part, we present the variables of our final dataset in relation to the n
 ```{python}
 #| label: fig-overview
 #| fig-cap: "Number of injury-related accidents in the Canton of Geneva (2023-2025)"
-weekdays = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
 color = "tab:blue"
 
 fig, axes = plt.subplots(2, 3, figsize=(16, 9))
@@ -146,7 +120,6 @@ accidents_meteo["Severity"] = accidents_meteo["SevereOrFatal"].map({0: "Light", 
 accidents_meteo["SeverePct"] = accidents_meteo["SevereOrFatal"] * 100
 average = accidents_meteo["SeverePct"].mean()
 
-weekdays = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
 
 # Weekday or weekend, moment of the day, two-wheeler involved or not
 accidents_meteo["DayType"] = np.where(accidents_meteo["WeekDay"].isin(["Saturday", "Sunday"]), "Weekend", "Weekday")
@@ -554,7 +527,7 @@ g.fig.suptitle("Relationships between weather variables, by severity", y=1.02)
 plt.show()
 ```
 
-On the diagonal, the pairplot compares the distribution of each weather variable between light and severe or fatal accidents: the two curves have a similar shape for the four variables, and the points of the two groups are mixed in all the scatter plots. We therefore do not observe any meaningful difference in the weather between light and severe or fatal accidents, which we will confirm with a statistical test in the Modeling section. The scatter plots also show that humidity decreases clearly when the temperature increases. We find the same result for rain and for darkness. For the rain, we call "Rain" the accidents for which the average precipitation of the time slot is above 0 mm (1,313 accidents, 36.1%): the share of severe or fatal accidents is 34.4% with rain and 34.0% without. For the darkness, it is 35.5% in the dark and 33.6% in daylight. As the weather values are averages of several days, these comparisons are approximate, but nothing suggests that the weather or the light change the severity of an accident.
+On the diagonal, the pairplot compares the distribution of each weather variable between light and severe or fatal accidents: the two curves have a similar shape for the four variables, and the points of the two groups are mixed in all the scatter plots. We therefore do not observe any meaningful difference in the weather between light and severe or fatal accidents, which we will confirm with a statistical test in the Methods section. The scatter plots also show that humidity decreases clearly when the temperature increases. We find the same result for rain and for darkness. For the rain, we call "Rain" the accidents for which the average precipitation of the time slot is above 0 mm (1,313 accidents, 36.1%): the share of severe or fatal accidents is 34.4% with rain and 34.0% without. For the darkness, it is 35.5% in the dark and 33.6% in daylight. As the weather values are averages of several days, these comparisons are approximate, but nothing suggests that the weather or the light change the severity of an accident.
 
 ```{python}
 #| label: eda-rain-light
@@ -574,37 +547,41 @@ The weather does not change how severe the accidents are, but does it change how
 ```{python}
 #| label: fig-rq13
 #| fig-cap: "Accident frequency compared with the usual level for the same hour, by temperature"
-# 1. One row per time slot (year x month x weekday x hour = 6,048 rows) with its average weather
-key = ["Year", "Month", "WeekDay", "Hour"]
+# 1. Average weather of each time slot (year x month x weekday x hour): already computed in the Data section
+keys = ["Year", "Month", "WeekDay", "Hour"]
 slots = meteo_avg.copy()
 
-# 2. Number of accidents in each time slot (0 if there was none)
-acc_per_slot = accidents_meteo.groupby(key).size().rename("accidents")
-slots = slots.merge(acc_per_slot, on=key, how="left")
-slots["accidents"] = slots["accidents"].fillna(0)
+# 2. Accidents in each time slot (slots without accidents = 0)
+slot_acc = accidents_meteo.groupby(keys).size().rename("accidents").reset_index()
+slots = slots.merge(slot_acc, on=keys, how="left").fillna({"accidents": 0})
 
-# 3. Usual level = average number of accidents for the same weekday and hour,
-#    relative level = accidents of the slot / usual level
-usual = slots.groupby(["WeekDay", "Hour"])["accidents"].mean().rename("usual").reset_index()
-slots = slots.merge(usual, on=["WeekDay", "Hour"])
-slots["relative"] = slots["accidents"] / slots["usual"]
+# 3. Accidents per hour (a slot covers 4 or 5 days)
+days = pd.DataFrame({"date": pd.date_range("2023-01-01", "2025-12-31")})
+days["Year"] = days["date"].dt.year
+days["Month"] = days["date"].dt.month
+days["WeekDay"] = days["date"].dt.day_name()
+n_days = days.groupby(["Year", "Month", "WeekDay"]).size().rename("days").reset_index()
+slots = slots.merge(n_days, on=["Year", "Month", "WeekDay"], how="left")
+slots["acc_per_hour"] = slots["accidents"] / slots["days"]
 
-# Daytime hours only (6h-21h)
-day_slots = slots[(slots["Hour"] >= 6) & (slots["Hour"] <= 20) & (slots["usual"] > 0)].copy()
+# 4. Compare each slot with the usual level at that hour (weekdays and weekends separately)
+slots["DayType"] = np.where(slots["WeekDay"].isin(["Saturday", "Sunday"]), "Weekend", "Weekday")
+slots["usual"] = slots.groupby(["DayType", "Hour"])["acc_per_hour"].transform("mean")
+slots["relative"] = slots["acc_per_hour"] / slots["usual"]
+day_slots = slots[slots["Hour"].between(6, 21)]
 
+# 5. Correlation + moving average of 300 time slots, ordered by temperature
 r, p = pearsonr(day_slots["temperature"], day_slots["relative"])
-
-# Moving average of 300 time slots, ordered by temperature
 s = day_slots.sort_values("temperature").copy()
 s["trend"] = s["relative"].rolling(300, center=True, min_periods=150).mean()
 
+# 6. Plot
 fig, ax = plt.subplots(figsize=(10, 5))
 ax.plot(s["temperature"], s["trend"], color="tab:blue", linewidth=3,
         label="Average (moving average of 300 time slots)")
 ax.axhline(1, color="grey", linestyle="--", label="Usual level for that hour")
 
-# Light band at the bottom: how many time slots there are at each temperature
-ax2 = ax.twinx()
+ax2 = ax.twinx()   # light band: how many time slots there are at each temperature
 sns.kdeplot(day_slots["temperature"], ax=ax2, color="lightblue", fill=True, alpha=0.3, linewidth=0)
 ax2.set_yticks([]); ax2.set_ylabel(""); ax2.set_ylim(0, ax2.get_ylim()[1] * 4)
 
