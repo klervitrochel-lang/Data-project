@@ -168,9 +168,7 @@ type_dark = type_dark.sort_values("Standardized residual (dark)", ascending=Fals
 display(Markdown(md_table(type_dark)))
 ```
 
-## Predicting severity {#sec-models}
-
-### Set-up: predictors, train/test split and baseline
+## Severity prediction {#sec-models}
 
 To find out how well the severity of an accident can be predicted from what is known about it, we split the data into a training set (2,908 accidents) and a test set (727 accidents), stratified so that both keep 34.1% of severe or fatal accidents. The models are fitted on the training set only, and the results are reported on the test set. The predictors, taken from the factors explored in the EDA, are the accident type, the road type, darkness and the involvement of a pedestrian, a bicycle and a motorcycle (16 columns after the dummy variables; the rear-end collision and the principal road are the reference categories).
 
@@ -336,7 +334,7 @@ plt.tight_layout()
 plt.show()
 ```
 
-### Trading missed accidents against false alarms
+### Decision threshold 
 
 A model gives each accident a probability of being severe or fatal, and a threshold turns it into a decision. A lower threshold finds more severe accidents but also flags more light accidents by mistake (false alarms, @fig-threshold). Since we have no real costs, we use an illustrative target: finding at least 70% of the severe accidents. We take the highest threshold that reaches it on the training set (cross-validated predictions) and apply it once to the test set. It is 0.44 for both models (@tbl-threshold). The logistic regression finds 180 of the 248 severe or fatal accidents (recall 0.73) with 284 false alarms, and the random forest finds 163 (recall 0.66) with 244 false alarms, so it does not quite reach the target. In both cases, about 1.5 false alarms come with each severe accident found. The 70% target only illustrates the trade-off: it is not an optimum.
 
@@ -384,17 +382,33 @@ for name, model, proba_test in [("Logistic regression", logreg, proba_log), ("Ra
 display(Markdown(md_table(pd.DataFrame(rows))))
 ```
 
-### Which variables does the forest rely on?
+### Variable importance
 
-The importance of a variable measures how much the trees use it to split the accidents, not in which direction it acts, so it is read together with the odds ratios. Five predictors stand out: skidding or self-accident (about 0.15), motorcycle (0.15), darkness (0.14), bicycle (0.12) and minor road (0.10); all the others are below 0.05. Skidding, motorcycle and bicycle also have the largest odds ratios in the logistic regression. Darkness and minor road are more surprising, since darkness has no detectable effect in the logistic regression (OR = 0.95, p = 0.54). This measure favours variables that split the accidents into two balanced groups (27% of the accidents happen in the dark), even when they carry little information.
+To see which predictors the random forest relies on the most, we look at the importance of each variable, which measures how much it contributes to the splits of the trees (@fig-importance). It shows how much a variable is used, not in which direction it acts, so it is read together with the odds ratios. Five predictors stand out: skidding or self-accident (importance of about 0.15), motorcycle (0.15), darkness (0.14), bicycle (0.12) and minor road (0.10), while all the others are below 0.05. Skidding or self-accident, motorcycle and bicycle are also the predictors with the largest odds ratios in the logistic regression, which is reassuring. Head-on collisions have a large odds ratio but a low importance, because they are rare (103 accidents).
+
+Darkness and minor road are more surprising: darkness has no detectable effect in the logistic regression (OR = 0.95, p = 0.54) and minor roads only a small one (OR = 0.82). A likely reason is that this importance measure favours variables that split the accidents into two balanced groups (27% of the accidents happen in the dark), which the forest uses often even when they carry little information, especially with trees that are not restricted in depth. The importance therefore only shows how much the forest uses a variable to split the accidents, not how strongly that variable changes the severity of an accident.
 
 ```{python}
-#| label: eda-check-importance
-#| output: false
+#| label: fig-importance
+#| fig-cap: "The ten most important predictors of the random forest"
 
-# Importance of the ten main predictors of the random forest (numbers quoted in the text above)
-importances = pd.Series(rf.feature_importances_, index=X.columns).sort_values(ascending=False)
-print(importances.head(10).round(3))
+importances = pd.Series(rf.feature_importances_, index=X.columns).sort_values()
+importances = importances.tail(10)
+importances.index = (importances.index.to_series()
+                     .str.replace("AccidentType_Accident with ", "Type: ", regex=False)
+                     .str.replace("AccidentType_Accident when ", "Type: ", regex=False)
+                     .str.replace("AccidentType_Accident ", "Type: ", regex=False)
+                     .str.replace("AccidentType_", "Type: ", regex=False)
+                     .str.replace("RoadType_", "Road: ", regex=False)
+                     .str.replace("dark", "Darkness", regex=False))
+plt.figure(figsize=(8, 5))
+bars = plt.barh(importances.index, importances.values, color="tab:blue")
+plt.bar_label(bars, labels=[f"{v:.2f}" for v in importances.values], padding=3)   # value on each bar
+plt.xlabel("Importance (mean decrease in impurity)")
+plt.title("Ten most important predictors of the random forest")
+plt.xlim(0, importances.max() * 1.15)
+plt.tight_layout()
+plt.show()
 ```
 
 ## Summary of the results {#sec-tests-summary}
@@ -405,7 +419,7 @@ print(importances.head(10).round(3))
 | 1.2 | Chi-square independence | Road type × severity | Significant (p = 0.007); motorway has fewer severe accidents (22.8%) | V = 0.057 |
 | 1.3 | Mann-Whitney U | Weather × severity | No meaningful difference (wind speed p = 0.025, negligible) | r ≤ 0.045 |
 | 1.3 | Chi-square independence | Rain, darkness × accident type | Darkness clearly associated, rain weakly (both p < 0.001) | V = 0.167, 0.089 |
-| 1.4 | Logistic regression | Predictors → severe or fatal | Test AUC 0.63, recall 0.49; highest odds ratios: skidding 2.90, head-on 2.49, bicycle 2.14, motorcycle 1.99 | – |
+| 1.4 | Logistic regression | Predictors → severe or fatal | Test AUC 0.63, recall 0.49; highest odds ratios: skidding 2.90, head-on 2.49, bicycle 2.14, motorcycle 1.99 | OR |
 | 1.4 | Random forest | Predictors → severe or fatal | Test AUC 0.62, recall 0.58 | – |
 | 1.4 | Decision threshold (recall target 70%) | Both models | Threshold 0.44; recall 0.73 (logistic) and 0.66 (forest) on the test set | – |
 
