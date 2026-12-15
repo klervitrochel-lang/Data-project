@@ -1,1 +1,29 @@
-# Conclusion
+# Conclusion {#sec-conclusion}
+
+## Summary
+
+This project aimed to identify the factors associated with the frequency and the severity of injury-related road accidents in the Canton of Geneva between 2023 and 2025. We combined 3,635 FEDRO accident records with hourly weather data from MeteoSwiss (Geneva-Cointrin station) and the speed limits of the SITG. Since the exact dates are not published, we matched each accident with the average weather of its year × month × weekday × hour slot. We also created a darkness variable from sunrise and sunset times. We then carried out an exploratory data analysis, chi-square and Mann-Whitney U tests, and a logistic regression and a random forest to predict severity.
+
+Our results show that the frequency of accidents follows the rhythm of mobility. Accidents concentrate at commuting hours on weekdays (41.4% of the weekday accidents in only five hours), on weekend nights and in the warm months. They are also more frequent when the temperature is higher, which most likely reflects more people on the road, especially cyclists, rather than more dangerous conditions.
+
+Severity, on the other hand, depends little on the time, the weather or the type of road. The link between road type and severity is very weak (V = 0.057), and no weather variable distinguishes light from severe accidents. Severity is mainly associated with the type of accident (skidding, self-accidents, head-on collisions) and with the involvement of cyclists and motorcyclists, whose odds of a severe outcome are about twice as high. Darkness and the road shape the way accidents happen rather than their severity.
+
+Finally, our models show that severity can only be partly anticipated (AUC of about 0.62 to 0.63). They help to identify risk factors, but not to predict the outcome of an individual accident. For prevention in Geneva, our results point to two-wheel users, commuting hours and night-time self-accidents as priority targets, rather than weather conditions.
+
+## Limitations
+
+This project is subject to several limitations, which must be taken into account when interpreting the results.
+
+The main one is the absence of traffic data. We cannot distinguish a higher risk from a higher number of road users, which affects the time patterns, the road types and the temperature effect. Next, the weather is approximate: each value is an average over 4 to 5 days, measured at a single station, with a possible shift of one to two hours if the timestamps are in UTC. These approximations probably weaken short-term effects such as those of rain. Darkness is based on the sunrise and sunset times of the 15th of each month, so accidents close to dawn or dusk may be misclassified.
+
+The accident data also have their limits. They only include accidents recorded by the police, over only three years, and fatal accidents are too rare (34) to be studied on their own. Important information is missing, such as the speed actually driven, the age of the road users or the type of vehicle. The speed-limit layer was extracted in 2026, may no longer match the situation at the time of the accidents, and does not cover motorways (238 accidents without a value).
+
+Finally, the models are evaluated on a single train/test split, and the random forest uses trees with no depth limit, which makes the comparison between the two models fragile. All our results are associations and not causal effects.
+
+## Future Work
+
+Several extensions could address these limitations. Traffic data, such as vehicle and bicycle counts, would make it possible to compute accident rates and to separate risk from exposure. Matching each accident with the weather of its exact date, and using several stations, would better measure the effect of short events such as rain.
+
+For severity, richer predictors (age, vehicle type, speed) would probably improve the models. A longer period would provide enough fatal accidents to model the three severity levels separately. Repeated cross-validation would also make the comparison between models more reliable. Setting the decision threshold from real costs, such as the cost of a missed severe accident compared with a false alarm, would make these models more useful in practice.
+
+Finally, a spatial analysis of accident hotspots would identify the intersections and road sections with the most accidents. A before/after study of the new 30 km/h zones would directly evaluate the effect of this road safety policy in Geneva.
