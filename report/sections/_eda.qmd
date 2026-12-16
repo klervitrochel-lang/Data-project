@@ -13,7 +13,7 @@ from scipy.stats import chi2_contingency, pearsonr   # (weekdays is defined in t
 In this section, we explore our final dataset to understand what our data looks like before answering the research questions. We start with the variables taken one by one (univariate analysis). We then look at the relations between variables (bivariate analysis). Instead of going research question by research question, we follow one story with three themes: when accidents happen, where they happen and who is involved, and under which weather and light conditions they happen. We end with the variables that could help us to anticipate the severity of an accident.
 
 ## Univariate Analysis
-In this part, we present the variables of our final dataset in relation to the number of accidents. We chose three figures: an overview of the accidents (time, road, people and light), the types of accidents and the severity.
+In this part, we present the variables of our final dataset in relation to the number of accidents. We chose three figures and a table: an overview of the accidents (time, road, people and light), the types of accidents, the severity and a summary of the weather variables.
 
 ### Overview of Accidents
 
@@ -68,7 +68,7 @@ plt.tight_layout()
 plt.show()
 ```
 
-@fig-overview gives a first overview of when, where and under which conditions the accidents happened. For the time variables, we observe a certain pattern depending on the time of year, peaking in June (419) and May (414) and reaching its lowest point in December (177). However, we expected a higher number of accidents in the winter due to poor weather conditions, which is not what we see. There are more accidents during the week (between 510 and 650 per weekday, with a peak on Friday) than on Saturday (406) and Sunday (300). We might hypothesise that more people use a means of transport during the week to go to work or take their children to school. The hours show a clear trend with two peaks, at 8 am (246) and at 5 pm (358), and a lowest value at 3 am (28). We can imagine that traffic is heavier during the morning and evening rush hours, when people are travelling to and from work, and lighter at night.
+@fig-overview gives a first overview of when, where and under which conditions the accidents happened. For the time variables, we observe a certain pattern depending on the time of year, peaking in June (419) and May (414) and reaching its lowest point in December (177). However, we expected a higher number of accidents in the winter due to poor weather conditions, which is not what we see. There are more accidents during the week (between 510 and 650 per weekday, with a peak on Friday) than on Saturday (406) and Sunday (300). We might hypothesize that more people use a means of transport during the week to go to work or take their children to school. The hours show a clear trend with two peaks, at 8 am (246) and at 5 pm (358), and a lowest value at 3 am (28). We can imagine that traffic is heavier during the morning and evening rush hours, when people are traveling to and from work, and lighter at night.
 Most accidents happened on principal roads (1,968) and minor roads (1,394), while motorways (158) and other roads (115) are much less represented. Motorcycles (1,546) and bicycles (1,168) are involved in many more accidents than pedestrians (445). An accident can involve several of them, so these bars do not add up to 3,635. Finally, 985 accidents (27.1%) happened in the dark and 2,650 in daylight.
 
 ### Accident Types
@@ -107,7 +107,28 @@ plt.ylabel("Number of accidents")
 plt.show()
 ```
 
-In @fig-severity, two thirds of the accidents are light (2,394, 65.9%) and one third are severe or fatal (1,241, 34.1%). Among these 1,241 accidents, only 34 are fatal, which is why we grouped them with the severe ones. This also tells us that the two classes are not balanced: a model that always predicts a light accident would already be right in 65.9% of the cases, which is the baseline for our classification model (see the Methods section).
+In @fig-severity, two thirds of the accidents are light (2,394, 65.9%) and one third are severe or fatal (1,241, 34.1%). Among these 1,241 accidents, only 34 are fatal, which is why we grouped them with the severe ones. This also tells us that the two classes are not balanced: a model that always predicts a light accident would already be right in 65.9% of the cases, which is the baseline for our classification model (see @sec-tests).
+
+### Weather variables
+
+@tbl-weather-summary summarizes the weather of the 3,635 accidents. These are the values of the weather slot of each accident (see @sec-wrangling), not measurements at the exact moment. The weather is mostly mild, with an average of 14.5°C and 67% humidity. Precipitation is zero for most accidents (median 0 mm, and only 35.6% of the accidents have some rain), whereas sunshine varies widely over the day and the year.
+
+```{python}
+#| label: tbl-weather-summary
+#| tbl-cap: "Summary statistics of the weather variables (3,635 accidents)"
+
+weather_vars = {"temperature": "Temperature (°C)", "precipitation": "Precipitation (mm)",
+                "humidity": "Humidity (%)", "wind_speed": "Wind speed (km/h)",
+                "sunshine": "Sunshine (minutes per hour)"}
+stats = accidents_meteo[list(weather_vars)].agg(["mean", "median", "std", "min", "max"]).T.round(2)
+weather_report = pd.DataFrame({"Variable": list(weather_vars.values()),
+                               "Mean": [f"{v:.2f}" for v in stats["mean"]],
+                               "Median": [f"{v:.2f}" for v in stats["median"]],
+                               "Std. dev.": [f"{v:.2f}" for v in stats["std"]],
+                               "Min": [f"{v:.2f}" for v in stats["min"]],
+                               "Max": [f"{v:.2f}" for v in stats["max"]]})
+display(Markdown(md_table(weather_report)))
+```
 
 ## Bivariate Analysis
 The univariate analysis described each variable separately. In this part, we look at how the variables are related to each other, and especially at what is related to the **number** of accidents and to their **severity** (the share of severe or fatal accidents, whose average is 34.1% in our data). We follow three themes: time, road and people involved, and weather and light. Before starting, we create a few helper variables.
@@ -170,9 +191,9 @@ print("Night accidents (0h-6h), weekdays:", round((weekday_acc["Hour"] <= 5).mea
 print("Night accidents (0h-6h), weekends:", round((weekend_acc["Hour"] <= 5).mean() * 100, 1), "%")
 ```
 
-From Monday to Friday, the pattern is the same every day, with a peak in the morning (7h-9h) and a higher one in the evening (16h-19h), the maximum being on Friday between 17h and 18h (71 accidents). These five rush hours represent 41.4% of the accidents of the week, while they cover only 20.8% of the day. On Saturday and Sunday, the morning peak disappears and the accidents are spread over the day, with many more accidents at night: 19.7% of the weekend accidents happen between midnight and 6h, against 4.4% during the week. This confirms that the weekly pattern seen in the univariate part is related to commuting, and it adds a second pattern, the weekend nights.
+From Monday to Friday, the pattern is the same every day, with a peak in the morning (7:00 to 8:59) and a higher one in the evening (16:00 to 18:59), the maximum being on Friday between 17h and 18h (71 accidents). These five rush hours represent 41.4% of the accidents of the week, while they cover only 20.8% of the day. On Saturday and Sunday, the morning peak disappears and the accidents are spread over the day, with many more accidents at night: 19.7% of the weekend accidents happen between midnight and 6h, against 4.4% during the week. This confirms that the weekly pattern seen in the univariate part is related to commuting, and it adds a second pattern, the weekend nights.
 
-We then look at the severity during the day. @fig-severity-time compares the share of severe or fatal accidents at different moments of the day, on weekdays and on weekends.
+We then look at the severity during the day. @fig-severity-time compares the share of severe or fatal accidents at different moments of the day, on weekdays and on weekends. The moments of the day are: night (0h to 5h), morning (6h to 9h), day (10h to 15h), evening (16h to 19h) and late evening (20h to 23h), each hour covering its whole hour (for example, 19h is 19:00 to 19:59). These bands are wider than the rush hours described above.
 
 ```{python}
 #| label: fig-severity-time
@@ -241,7 +262,7 @@ plt.legend(title="")
 plt.show()
 ```
 
-The share of accidents involving a bicycle goes from 21.5% in December to 38.5% in August, while the share involving a pedestrian is higher in winter (18.3% in January) than in summer (8.4% in July). Motorcycles stay between 35.6% and 48.9% all year. In the summer, there are probably more cyclists on the road, and in the winter more pedestrians relative to the other users, but we do not have data on the number of people travelling, so we cannot say if the risk changes.
+The share of accidents involving a bicycle goes from 21.5% in December to 38.5% in August, while the share involving a pedestrian is higher in winter (18.3% in January) than in summer (8.4% in July). Motorcycles stay between 35.6% and 48.9% all year. In the summer, there are probably more cyclists on the road, and in the winter more pedestrians relative to the other users, but we do not have data on the number of people traveling, so we cannot say if the risk changes.
 
 To sum up, time clearly explains **when** accidents happen (commuting hours, weekend nights and the warmer months), but much less **how severe** they are, except at night.
 
@@ -264,7 +285,7 @@ fig.update_layout(map_style="carto-positron", legend_title_text="")
 fig.show()
 ```
 
-The accidents are not spread evenly: they follow the road network and are concentrated in the urban area. The map shows a very dense core in the centre of Geneva, around the Rhone, the lake and the bridges, and lines of accidents along the main roads that leave the city, for example towards Vernier and Meyrin in the north-west, Plan-les-Ouates in the south, Thônex in the east and along the lake towards Versoix. The rural west of the canton has only a few accidents. Severe or fatal accidents (in red) are found all over the network and not only in one area. As the red points are drawn on top of the blue ones, the dense areas can look more severe than they are, so the map shows where accidents happen but not where they are the most severe. Since the accidents follow the main roads, we now look at whether the type of road is linked to the severity (@fig-road-severity).
+The accidents are not spread evenly: they follow the road network and are concentrated in the urban area. The map shows a very dense core in the center of Geneva, around the Rhone, the lake and the bridges, and lines of accidents along the main roads that leave the city, for example towards Vernier and Meyrin in the north-west, Plan-les-Ouates in the south, Thônex in the east and along the lake towards Versoix. The rural west of the canton has only a few accidents. Severe or fatal accidents (in red) are found all over the network and not only in one area. As the red points are drawn on top of the blue ones, the dense areas can look more severe than they are, so the map shows where accidents happen but not where they are the most severe. Since the accidents follow the main roads, we now look at whether the type of road is linked to the severity (@fig-road-severity).
 
 ```{python}
 #| label: fig-road-severity
@@ -398,7 +419,7 @@ print(actors.groupby(["Actor", "Involved"])["SeverePct"].agg(["count", "mean"]).
 
 As @fig-type-severity shows, the most severe types are the skidding or self-accidents (45.6% severe or fatal, 1,138 accidents) and the head-on collisions (44.7%, 103 accidents), far above the average of 34.1%. At the other end, rear-end collisions are the least severe (22.8%), which is consistent with the fact that they are the most frequent type on motorways. Most of the skidding or self-accidents involve a two-wheeler (74.4%), and they are much more often severe or fatal in that case (51.4% against 28.9%), so the type of accident and the road user are linked. @fig-actors looks at the road users directly: when a bicycle is involved, 40.3% of the accidents are severe or fatal, against 31.2% when it is not. For motorcycles, the figures are 36.3% against 32.6%. Surprisingly, the share is almost the same whether a pedestrian is involved (34.6%) or not (34.1%).
 
-We finally look at another characteristic of the road, the speed limit. @fig-speed-map adds the speed limits of the roads to the accidents of the city centre.
+We finally look at another characteristic of the road, the speed limit. @fig-speed-map adds the speed limits of the roads to the accidents of the city center.
 
 ```{python}
 #| label: fig-speed-map
@@ -414,7 +435,7 @@ acc_geo[acc_geo["SevereOrFatal"] == 0].plot(ax=ax, color="white", markersize=12,
                                     edgecolor="black", linewidth=0.5, label="Light")
 acc_geo[acc_geo["SevereOrFatal"] == 1].plot(ax=ax, color="red", markersize=20, alpha=1,
                                     edgecolor="black", linewidth=0.6, label="Severe or fatal")
-ax.set_xlim(2496000, 2504000); ax.set_ylim(1114000, 1122000)   # city centre zoom
+ax.set_xlim(2496000, 2504000); ax.set_ylim(1114000, 1122000)   # city center zoom
 ax.set_axis_off()
 ax.set_title("Accidents and speed limits, city of Geneva (2023-2025)")
 speed_legend = ax.get_legend()
@@ -435,12 +456,12 @@ plt.show()
 #| label: eda-check-speed-map
 #| output: false
 # Numbers quoted in the text below
-# Share of accidents in the city-centre area
+# Share of accidents in the city-center area
 in_city = accidents_meteo[(accidents_meteo["E"].between(2496000, 2504000)) & (accidents_meteo["N"].between(1114000, 1122000))]
 print(len(in_city), round(len(in_city) / len(accidents_meteo) * 100, 1), "%")
 ```
 
-73.7% of the accidents (2,680 accidents) are located in the 8 km × 8 km area around the city centre of Geneva shown in @fig-speed-map. The accidents follow the main roads. Most of them are on roads limited to 50 km/h (in blue-grey), which form the main axes of the city, and on some faster roads (60-80 km/h, in purple) at the edge of the area. The residential streets limited to 30 km/h (in green) are very numerous but have only few accidents. If we use the length of the zones of the SITG layer as a rough measure of the road network, roads limited to 30 km/h or less represent about 34% of the network but only 11.2% of the accidents, whereas roads limited to 40-50 km/h represent about 44% of the network and 71.4% of the accidents (@tbl-speed-network). The main axes also have much more traffic, which we do not observe, so this does not mean that these roads are more dangerous.
+73.7% of the accidents (2,680 accidents) are located in the 8 km × 8 km area around the city center of Geneva shown in @fig-speed-map. The accidents follow the main roads. Most of them are on roads limited to 50 km/h (in blue-gray), which form the main axes of the city, and on some faster roads (60-80 km/h, in purple) at the edge of the area. The residential streets limited to 30 km/h (in green) are very numerous but have only few accidents. If we use the length of the zones of the SITG layer as a rough measure of the road network, roads limited to 30 km/h or less represent about 34% of the network but only 11.2% of the accidents, whereas roads limited to 40-50 km/h represent about 44% of the network and 71.4% of the accidents (@tbl-speed-network). The main axes also have much more traffic, which we do not observe, so this does not mean that these roads are more dangerous.
 
 ```{python}
 #| label: tbl-speed-network
@@ -514,7 +535,7 @@ plt.xticks(rotation=30, ha="right")
 plt.show()
 ```
 
-The weather variables are strongly related to each other and to the moment of the day: humidity is negatively correlated with temperature (-0.72) and with sunshine (-0.66), and positively with darkness (0.54), and sunshine is negatively correlated with darkness (-0.63). This means that our weather variables partly measure the time of the day and the season, which makes it difficult to separate the effect of the weather from the effect of the time. On the contrary, the correlation of each weather variable with the severity is close to 0 (between -0.04 and 0.02). The correlations therefore suggest no link between the weather and the severity, and we look at this visually in @fig-pairplot.
+The weather variables are strongly related to each other and to the moment of the day: humidity is negatively correlated with temperature (-0.72) and with sunshine (-0.67), and positively with darkness (0.49), and sunshine is negatively correlated with darkness (-0.67). This means that our weather variables partly measure the time of the day and the season, which makes it difficult to separate the effect of the weather from the effect of the time. On the contrary, the correlation of each weather variable with the severity is close to 0 (between -0.05 and 0.03). The correlations therefore suggest no link between the weather and the severity, and we look at this visually in @fig-pairplot.
 
 ```{python}
 #| label: fig-pairplot
@@ -527,7 +548,7 @@ g.fig.suptitle("Relationships between weather variables, by severity", y=1.02)
 plt.show()
 ```
 
-On the diagonal, the pairplot compares the distribution of each weather variable between light and severe or fatal accidents: the two curves have a similar shape for the four variables, and the points of the two groups are mixed in all the scatter plots. We therefore do not observe any meaningful difference in the weather between light and severe or fatal accidents, which we will confirm with a statistical test in the Methods section. The scatter plots also show that humidity decreases clearly when the temperature increases. We find the same result for rain and for darkness. For the rain, we call "Rain" the accidents for which the average precipitation of the time slot is above 0 mm (1,313 accidents, 36.1%): the share of severe or fatal accidents is 34.4% with rain and 34.0% without. For the darkness, it is 35.5% in the dark and 33.6% in daylight. As the weather values are averages of several days, these comparisons are approximate, but nothing suggests that the weather or the light change the severity of an accident.
+On the diagonal, the pairplot compares the distribution of each weather variable between light and severe or fatal accidents: the two curves have a similar shape for the four variables, and the points of the two groups are mixed in all the scatter plots. We therefore do not observe any meaningful difference in the weather between light and severe or fatal accidents, which we will confirm with a statistical test in @sec-tests. The scatter plots also show that humidity decreases clearly when the temperature increases. We find the same result for rain and for darkness. For the rain, we call "Rain" the accidents for which the average precipitation of the time slot is above 0 mm (1,294 accidents, 35.6%): the share of severe or fatal accidents is 33.3% with rain and 34.6% without. For the darkness, it is 35.5% in the dark and 33.6% in daylight. As the weather values are averages of several days, these comparisons are approximate, but nothing suggests that the weather or the light change the severity of an accident.
 
 ```{python}
 #| label: eda-rain-light
@@ -542,7 +563,7 @@ accidents_meteo["Light"] = accidents_meteo["dark"].map({0: "Day", 1: "Dark"})
 print(accidents_meteo.groupby("Light")["SeverePct"].mean().round(1))
 ```
 
-The weather does not change how severe the accidents are, but does it change how many accidents happen? To answer, we compare the number of accidents in each time slot with the usual number of accidents at the same weekday and hour, so that the daily traffic pattern does not influence the result. We keep only the daytime hours (6h-21h), and @fig-rq13 shows this relative number of accidents according to the temperature.
+The weather does not change how severe the accidents are, but does it change how many accidents happen? To answer, we compare the number of accidents in each time slot with the usual number of accidents at the same hour (on weekdays or at weekends), so that the daily traffic pattern does not influence the result. We keep only the daytime hours (6h-21h), and @fig-rq13 shows this relative number of accidents according to the temperature.
 
 ```{python}
 #| label: fig-rq13
@@ -605,7 +626,7 @@ for lo, hi in [(-2, 5), (5, 10), (10, 15), (15, 20), (20, 25), (25, 32)]:
     print(f"{lo} to {hi} C: relative level {sel['relative'].mean():.2f} ({len(sel)} slots)")
 ```
 
-At the same hour, there are fewer accidents than usual when it is cold and more when it is warm: between 0°C and 5°C, the number of accidents is about 20% to 40% below the usual level, and it goes above the usual level from about 10-15°C to reach about 25% above the usual level over 20°C. The correlation is positive but weak (r = 0.12, p < 0.001), because there is a lot of variation between time slots; the curve is a moving average, so it shows the general trend. This is probably mostly a mobility effect: as shown in @fig-users-month, the share of accidents involving a bicycle rises from about 22% in winter to about 38% in summer, so there are probably more people on the road when it is warm. As we do not have data on the traffic, we cannot say if the conditions become more dangerous, only that more accidents happen. The temperature is also linked to the season and to the daylight, so this is an association and not a causal effect.
+At the same hour, there are fewer accidents than usual when it is cold and more when it is warm: below 5°C, the number of accidents is about 20% below the usual level, it is about 10% below between 5°C and 10°C and close to the usual level between 10°C and 15°C, and it goes above the usual level from 15°C: about 12% above between 15°C and 20°C, 16% between 20°C and 25°C and 22% over 25°C. The correlation is positive but weak (r = 0.11, p < 0.001), because there is a lot of variation between time slots; the curve is a moving average, so it shows the general trend. This is probably mostly a mobility effect: as shown in @fig-users-month, the share of accidents involving a bicycle rises from about 22% in winter to about 38% in summer, so there are probably more people on the road when it is warm. As we do not have data on the traffic, we cannot say if the conditions become more dangerous, only that more accidents happen. The temperature is also linked to the season and to the daylight, so this is an association and not a causal effect.
 
 The weather is therefore related to **how many** accidents happen, but not to **how severe** they are. Finally, we check whether the external conditions change the **type** of accident. In @fig-type-conditions, each column sums to 100%: for example, the "Dark" column shows how the accidents that happened in the dark are distributed across the types.
 
@@ -628,16 +649,16 @@ plt.ylabel("")
 plt.show()
 ```
 
-Darkness has a clear effect on the types: skidding or self-accidents represent 43.2% of the accidents in the dark against 26.9% in daylight, while rear-end collisions (13.4% against 17.3%) and accidents when overtaking or changing lanes (5.6% against 9.7%) are less frequent. With rain, the differences are smaller: accidents when turning left or right (13.6% against 10.7%) and accidents involving pedestrians (13.1% against 10.9%) are a bit more frequent, and rear-end collisions a bit less (14.5% against 17.2%). The darkness, more than the weather, is therefore linked to how the accidents happen.
+Darkness has a clear effect on the types: skidding or self-accidents represent 43.2% of the accidents in the dark against 26.9% in daylight, while rear-end collisions (13.4% against 17.3%) and accidents when overtaking or changing lanes (5.6% against 9.7%) are less frequent. With rain, the differences are smaller: accidents when turning left or right (13.7% against 10.7%) and accidents involving pedestrians (13.1% against 10.9%) are a bit more frequent, and rear-end collisions a bit less (14.1% against 17.4%). The darkness, more than the weather, is therefore linked to how the accidents happen.
 
 ### What the exploration tells us for the next step
-The exploration shows a clear story. Accidents happen mostly at commuting hours and on weekend nights, mostly in the urban area and on principal and minor roads, and more often when it is warm. Their severity depends much more on **who** and **what** is involved than on the weather. @tbl-summary summarises which variables seem related to severity and are therefore the most promising for the models of the Methods section.
+The exploration shows a clear story. Accidents happen mostly at commuting hours and on weekend nights, mostly in the urban area and on principal and minor roads, and more often when it is warm. Their severity depends much more on **who** and **what** is involved than on the weather. @tbl-summary summarizes which variables seem related to severity and are therefore the most promising for the models of @sec-tests.
 
 | Variable | What we observe | Link with severity |
 |:---|:---|:---|
 | Two-wheeler involved | 38.2% severe or fatal with a two-wheeler, 23.4% without (bicycle: 40.3% against 31.2%) | Strong |
 | Type of accident | From 22.8% (rear-end) to 45.6% (skidding or self-accident) | Strong |
-| Road type | 22.8% on motorways, between 33.2% and 38.3% on other roads | Moderate (partly explained by the road users) |
+| Road type | 22.8% on motorways, between 33.2% and 38.3% on other roads | Weak (V = 0.057, and partly explained by the road users) |
 | Time of day | Higher at night and on weekend mornings (37.7% to 46.7%) | Moderate |
 | Speed limit | 33.7% up to 50 km/h, 37.9% at 60-80 km/h (p = 0.138) | Weak, not significant |
 | Weather (temperature, precipitation, humidity, wind, sunshine) | Very small differences between light and severe accidents (@fig-pairplot) | None visible |
@@ -645,4 +666,4 @@ The exploration shows a clear story. Accidents happen mostly at commuting hours 
 
 : Variables that seem related to the severity of an accident {#tbl-summary}
 
-Because the time, the weather and the light are strongly related to each other, and because the severity is related to the type of accident and to the road users, a model that predicts the severity should not be expected to perform very well. We test these relations with statistical tests and with classification models in the Methods section.
+Because the time, the weather and the light are strongly related to each other, and because the severity is related to the type of accident and to the road users, a model that predicts the severity should not be expected to perform very well. We test these relations with statistical tests and with classification models in @sec-tests.

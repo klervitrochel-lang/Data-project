@@ -52,7 +52,7 @@ format:
 
 jupyter: python3
 abstract: |
-    This project examines which factors are associated with the occurrence and the severity of injury-related road traffic accidents in the Canton of Geneva between 2023 and 2025. Using police-recorded accidents from the Federal Roads Office (FEDRO, 3,635 accidents after cleaning), we combine them with hourly weather measurements from MeteoSwiss (Geneva-Cointrin station) and with the speed limits of the cantonal road network (SITG). Because the accident data only gives the year, month, weekday and hour of each accident, we average the weather over each year × month × weekday × hour slot. We also create a darkness variable from sunrise and sunset times and convert the coordinates to map the accidents. Our objective is to describe the patterns of accidents and to test whether road characteristics and weather are linked to severity, rather than to prove a causal effect. We conduct an exploratory data analysis, then use chi-square tests and two classification models (logistic regression and random forest) to assess whether severe accidents can be anticipated. Preliminary findings indicate that accidents peak at commuting hours (8 am and 5 pm) and on weekdays, and that weather variables mostly reflect the time of the day and of the year. [Results of the tests and models: to complete.] While our approach has limitations, such as the absence of traffic data and the averaging of weather over time slots, our results provide a quantitative perspective on road safety in Geneva and a basis for more detailed modelling.
+    This project examines which factors are associated with the occurrence and the severity of injury-related road traffic accidents in the Canton of Geneva between 2023 and 2025. Using police-recorded accidents from the Federal Roads Office (FEDRO, 3,635 accidents after cleaning), we combine them with hourly weather measurements from MeteoSwiss (Geneva-Cointrin station) and with the speed limits of the cantonal road network (SITG). Because the accident data only gives the year, month, weekday and hour of each accident, we average the weather over each year × month × weekday × hour slot. We also create a darkness variable from sunrise and sunset times and convert the coordinates to map the accidents. Our objective is to describe the patterns of accidents and to test whether road characteristics and weather are linked to severity, rather than to prove a causal effect. We conduct an exploratory data analysis, then use chi-square tests and two classification models (logistic regression and random forest) to assess whether severe accidents can be anticipated. Our findings indicate that accidents peak at commuting hours (8 am and 5 pm) and on weekdays, and that weather variables mostly reflect the time of the day and of the year. Severity is only weakly related to the road type and not meaningfully to the weather, whereas darkness changes the type of accident, and severity is mainly associated with the type of accident and with the involvement of cyclists and motorcyclists. The logistic regression and the random forest reach a test AUC of only about 0.62 to 0.63, so severity can be anticipated only partly. While our approach has limitations, such as the absence of traffic data and the averaging of weather over time slots, our results provide a quantitative perspective on road safety in Geneva and a basis for more detailed modeling.
 execute: 
   warning: false
   # Note: echo setting is controlled per-format above (HTML, PDF, DOCX)
@@ -92,35 +92,10 @@ sys.modules["quarto_runtime"] = _mod
 
 # Appendices {.unnumbered}
 
-::: {.callout-note}
-## What Goes in Appendices?
+## Appendix A: Use of AI tools {.unnumbered}
 
-**Appendices = supplementary material** that supports but isn't essential to your main story.
+We used generative AI tools (Claude by Anthropic and Gemini by Google) to help us with parts of the work: to find and fix errors in our code, to structure the report and improve the wording of the text, and to check that figures quoted in the text match the outputs of the code. All data processing, statistical tests and models were run by us, we checked the results and the sources ourselves, and the group takes full responsibility for the content of this report.
 
-**Include in appendices:**
+## Appendix B: Reproducibility {.unnumbered}
 
-- **Additional plots and visualizations** that provide extra detail but don't fit the main narrative flow
-- **Alternative visualizations** of the same data (e.g., different plot types)
-- **Exploratory plots** that informed your analysis but aren't central to your findings
-- **Full code listings** for complex analyses
-- **Extended statistical tables** with detailed results
-- **Technical details** about data processing steps
-- **Sensitivity analyses** or robustness checks
-- **Data dictionaries** with detailed variable descriptions
-
-**What to Keep in Main Report:**
-
-- **Key visualizations** that directly answer your research questions
-- **Essential plots** for understanding your methodology
-- **Critical results** that support your conclusions
-- **Main findings** that tell your data story
-
-**Remember:** Main report should be self-contained. Reference appendices when needed: "See @sec-appendix-plots for additional plots."
-:::
-
-
-### Appendix A: Additional Exploratory Plots {#sec-appendix-plots}
-
-### Appendix B: Complete Code Listings {#sec-appendix-code}
-
-### Appendix C: Supplementary Tables {#sec-appendix-tables}
+The raw data are stored in the folder `data/raw` and are never modified. The cleaned datasets (the accidents with their weather, the weather averaged by time slot, and the speed limits) are created by the code of the Data section and saved in `data/processed`. The report is generated by rendering `report/report.qmd` with Quarto, which runs all the code in order. The split between the training and the test set uses a fixed random seed (42), so that the results can be reproduced.

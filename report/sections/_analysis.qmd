@@ -4,7 +4,7 @@ All tests use a significance level of 5%. For every test we report the test stat
 
 One limit applies to the tests that use the weather or the darkness: these data are the average of each slot (year × month × weekday × hour), not the value measured at the moment of the accident. The tests on severity and accident type are therefore exploratory, and none of the results can be read as causal.
 
-The tests and models follow the same themes as the EDA (time, road, weather and light) and end with a prediction of severity. The link with the research questions is given in @tbl-tests-summary.
+The tests and models follow the same themes as the EDA (time, road, weather and light) and end with a prediction of severity. The link with the research questions is given in @tbl-tests-summary. We deliberately limit the formal tests to one family per research question (time patterns, road type and severity, weather and darkness, and prediction). Testing every pair of variables would multiply the number of comparisons, which raises the risk of false positives and makes the report harder to read. We therefore kept the tests that answer the research questions directly. A few simple tests are reported directly in the EDA, where they are needed: the speed limit against severity (chi-square test, p = 0.138) and the temperature against the number of accidents (r = 0.11, p < 0.001). The other associations, such as the accident type by road type, are described in the figures of the EDA and are not tested again.
 
 ```{python}
 #| label: analysis-setup
@@ -97,13 +97,10 @@ res_road = chi2_independence(accidents_meteo, "RoadType", "SevereOrFatal")
 ct = res_road["ct"]
 
 # Note: the test is valid if every expected count is at least about 5
-print("Road type vs severity: chi2 =", round(res_road["chi2"], 1), "| dof =", res_road["dof"],
-      "| p =", round(res_road["p"], 4), "| Cramer's V =", round(res_road["v"], 3),
-      "| smallest expected count =", round(res_road["min_expected"], 1))
 
 road_table = pd.DataFrame({
     "Road type": ct.index,
-    "Accidents": ct.sum(axis=1).values,
+    "Accidents": [f"{v:,}" for v in ct.sum(axis=1).values],
     "Severe or fatal (%)": (ct[1] / ct.sum(axis=1) * 100).round(1).values,
     "Standardized residual (severe or fatal)": res_road["residuals"][1].round(2).values})
 display(Markdown(md_table(road_table)))
@@ -115,7 +112,7 @@ display(Markdown(md_table(road_table)))
 
 To see whether light and severe or fatal accidents happen under different weather, we compare the two groups on temperature, precipitation, humidity, sunshine and wind speed. The weather variables are continuous and skewed (precipitation is zero in most slots), so we use a rank-based Mann-Whitney U test instead of a t-test, with the rank-biserial correlation as effect size (0 means no difference). For each variable, the null hypothesis is that the distribution is the same for light and for severe or fatal accidents, and the alternative is that the distributions differ.
 
-The medians are almost identical in the two groups and no variable shows a meaningful difference (all |r| < 0.05, @tbl-mannwhitney). Only wind speed has a p-value below 0.05 (p = 0.025, r = −0.045), with a negligible effect. With five tests, the chance of at least one p < 0.05 under the null hypothesis is about 23%, so we do not interpret it; the other variables have p ≥ 0.14. This is why we do not show boxplots of the weather by severity.
+The medians are almost identical in the two groups and no variable shows a meaningful difference (all |r| < 0.06, @tbl-mannwhitney). Only wind speed has a p-value below 0.05 (p = 0.006, r = −0.055): severe or fatal accidents happen at slightly lower wind speeds (median 9.45 against 9.88 km/h). This effect is negligible, and its p-value is probably too optimistic because accidents of the same time slot share the same weather (@sec-wrangling), so we do not interpret it. The other variables have p ≥ 0.08. This is why we do not show boxplots of the weather by severity.
 
 ```{python}
 #| label: tbl-mannwhitney
@@ -142,7 +139,7 @@ display(Markdown(md_table(pd.DataFrame(rows))))
 
 To see whether the type of accident depends on whether it is dark, we use a chi-square test of independence between darkness (2 categories) and accident type (10 categories), and read the standardized residuals to see which accident types drive the result. The null hypothesis is that the accident type does not depend on darkness, and the alternative is that it does.
 
-Darkness is clearly associated with the type of accident (χ² = 100.8, 9 dof, p < 0.001, V = 0.167, @tbl-type-dark). Skidding or self-accidents represent 43.2% of the accidents in the dark against 26.9% in daylight (residual +6.7), while overtaking or lane-change accidents (−3.2), crossing accidents (−2.2) and rear-end collisions (−2.2) are less frequent than expected. Fewer interactions between vehicles at night may explain this, but darkness is tied to the hour of the day, so the two cannot be separated. The same test with rain instead of darkness gives a weaker association (χ² = 28.5, 9 dof, p < 0.001, V = 0.089), and no standardized residual exceeds 2 in absolute value.
+Darkness is clearly associated with the type of accident (χ² = 100.8, 9 dof, p < 0.001, V = 0.167, @tbl-type-dark). Skidding or self-accidents represent 43.2% of the accidents in the dark against 26.9% in daylight (residual +6.7), while overtaking or lane-change accidents (−3.2), crossing accidents (−2.2) and rear-end collisions (−2.2) are less frequent than expected. Fewer interactions between vehicles at night may explain this, but darkness is tied to the hour of the day, so the two cannot be separated. The same test with rain instead of darkness gives a weaker association (χ² = 29.3, 9 dof, p < 0.001, V = 0.090), and the largest standardized residual is only 2.03 in absolute value. Rain is defined in @sec-wrangling and is only indicative.
 
 ```{python}
 #| label: tbl-type-dark
@@ -151,12 +148,6 @@ Darkness is clearly associated with the type of accident (χ² = 100.8, 9 dof, p
 res_dark = chi2_independence(accidents_meteo, "dark", "AccidentType")
 res_rain = chi2_independence(accidents_meteo, "rain", "AccidentType")
 
-print("Darkness vs type: chi2 =", round(res_dark["chi2"], 1), "| dof =", res_dark["dof"],
-      "| p =", fmt_p(res_dark["p"]), "| V =", round(res_dark["v"], 3),
-      "| smallest expected count =", round(res_dark["min_expected"], 1))
-print("Rain vs type:     chi2 =", round(res_rain["chi2"], 1), "| dof =", res_rain["dof"],
-      "| p =", fmt_p(res_rain["p"]), "| V =", round(res_rain["v"], 3),
-      "| largest |residual| =", round(res_rain["residuals"].abs().max().max(), 2))
 
 shares = pd.crosstab(accidents_meteo["dark"], accidents_meteo["AccidentType"], normalize="index") * 100
 type_dark = pd.DataFrame({
@@ -172,7 +163,7 @@ display(Markdown(md_table(type_dark)))
 
 ### Set-up: predictors, train/test split and baseline
 
-To find out how well the severity of an accident can be predicted from what is known about it, we split the data into a training set (2,908 accidents) and a test set (727 accidents), stratified so that both keep 34.1% of severe or fatal accidents. The models are fitted on the training set only, and the results are reported on the test set. The predictors, taken from the factors explored in the EDA, are the accident type, the road type, darkness and the involvement of a pedestrian, a bicycle and a motorcycle (16 columns after the dummy variables; the rear-end collision and the principal road are the reference categories).
+To find out how well the severity of an accident can be predicted from what is known about it, we split the data into a training set (2,908 accidents) and a test set (727 accidents), stratified so that both keep 34.1% of severe or fatal accidents. The models are fitted on the training set only, and the results are reported on the test set. The predictors, taken from the factors explored in the EDA, are the accident type, the road type, darkness and the involvement of a pedestrian, a bicycle and a motorcycle (16 columns after the dummy variables; the rear-end collision and the principal road are the reference categories). We did not include the weather or the hour of the day: research question 1.4 concerns the road conditions and the characteristics of the accident, and the weather showed no meaningful link with severity in the tests above (@sec-test-weather).
 
 Because the classes are unbalanced, accuracy alone is misleading: a model that always predicts "light" reaches 65.9% accuracy and detects no severe accident, so its recall for severe accidents is 0. We therefore also report four other measures, all for the severe class: the precision (among the accidents that the model flags as severe, the share that really are), the recall (among the severe accidents, the share that the model finds), the F1 (a single score that combines precision and recall) and the AUC (the probability that a randomly chosen severe accident receives a higher predicted probability than a randomly chosen light one; 0.5 is chance and 1 is perfect). Both models use balanced class weights, so that severe accidents count as much as light ones during the fit.
 
@@ -192,9 +183,6 @@ X = pd.get_dummies(features, columns=["AccidentType", "RoadType"], dtype=int)
 X = X.drop(columns=["RoadType_Principal road", "AccidentType_Accident with rear-end collision"])
 X[["Pedestrian", "Bicycle", "Motorcycle"]] = X[["Pedestrian", "Bicycle", "Motorcycle"]].astype(int)
 
-print("Shape of X:", X.shape)
-print("Share of severe or fatal accidents: {:.1f}%".format(y.mean() * 100))
-print("Predictors:", list(X.columns))
 ```
 
 ```{python}
@@ -219,6 +207,8 @@ To see which characteristics of an accident increase the odds that it is severe 
 On the test set the model reaches an accuracy of 0.62, a precision of 0.45, a recall of 0.49, an F1 of 0.47 and an AUC of 0.63 (@tbl-model-comparison). The odds are highest for skidding or self-accidents (OR = 2.90, 95% CI 2.22–3.78), head-on collisions (OR = 2.49, 95% CI 1.51–4.11), bicycles (OR = 2.14, 95% CI 1.73–2.65) and motorcycles (OR = 1.99, 95% CI 1.62–2.45, @tbl-odds-ratios). Darkness has no detectable effect (OR = 0.95, 95% CI 0.79–1.13, p = 0.54). Minor roads have slightly lower odds than principal roads (OR = 0.82, p = 0.024) and the motorway is not significantly different (OR = 0.83), which suggests that the lower severity on motorways comes from the type of accident.
 
 The "pedestrian" indicator and the accident type "pedestrian(s)" carry almost the same information: 412 of the 425 accidents of that type have the indicator, and the indicator is true for only 33 other accidents. The model cannot separate their effects, which explains their very wide intervals (type: OR = 1.84, 95% CI 0.86–3.93; indicator: OR = 1.30, 95% CI 0.63–2.65), so we do not interpret them separately.
+
+We also checked the logistic regression itself. The model as a whole is significant (likelihood-ratio test: χ² = 169.2, 16 degrees of freedom, p < 0.001), and its probabilities are consistent with what we observe (Hosmer–Lemeshow test: χ² = 9.4, 8 degrees of freedom, p = 0.31; a high p-value means there is no evidence that the predicted probabilities differ from the observed frequencies). With 993 severe or fatal accidents in the training set for 16 predictors, there are about 62 events per predictor, well above the usual rule of thumb of 10. Finally, the variance inflation factor is below 2.5 for all predictors except the two pedestrian variables (about 9), which confirms the overlap described above. These checks are diagnostics of the model and not additional tests of the research questions.
 
 ```{python}
 #| label: models-logistic
@@ -261,6 +251,31 @@ or_report = pd.DataFrame({
     "95% CI": [f"{lo:.2f}–{hi:.2f}" for lo, hi in zip(or_table["CI 2.5%"], or_table["CI 97.5%"])],
     "p-value": [fmt_p(p) for p in or_table["p-value"]]})
 display(Markdown(md_table(or_report)))
+```
+
+```{python}
+#| label: model-checks
+#| output: false
+
+from scipy.stats import chi2
+from statsmodels.stats.outliers_influence import variance_inflation_factor
+
+# 1. Likelihood-ratio test of the whole model (H0: all coefficients = 0)
+print("LR test: chi2 = {:.1f}, dof = {:.0f}, p = {:.2g}".format(logit.llr, logit.df_model, logit.llr_pvalue))
+
+# 2. Hosmer-Lemeshow test (10 groups of predicted probability)
+p_hat = np.asarray(logit.predict())
+hl = (pd.DataFrame({"y": y_train.values, "p": p_hat, "g": pd.qcut(p_hat, 10, duplicates="drop")})
+      .groupby("g", observed=True).agg(obs=("y", "sum"), exp=("p", "sum"), n=("y", "size")))
+hl_stat = (((hl["obs"] - hl["exp"]) ** 2) / (hl["exp"] * (1 - hl["exp"] / hl["n"]))).sum()
+print("Hosmer-Lemeshow: chi2 = {:.1f}, dof = {}, p = {:.2f}".format(hl_stat, len(hl) - 2, chi2.sf(hl_stat, len(hl) - 2)))
+
+# 3. Events per predictor and variance inflation factors
+print("Severe accidents in the training set:", int(y_train.sum()), "for", X_train.shape[1], "predictors:",
+      round(y_train.sum() / X_train.shape[1]), "per predictor")
+Xc = sm.add_constant(X_train.astype(float))
+vif = pd.Series([variance_inflation_factor(Xc.values, i) for i in range(1, Xc.shape[1])], index=X_train.columns)
+print(vif.sort_values(ascending=False).head(4).round(1))
 ```
 
 ### Random forest: adding non-linear effects
@@ -386,7 +401,7 @@ display(Markdown(md_table(pd.DataFrame(rows))))
 
 ### Which variables does the forest rely on?
 
-The importance of a variable measures how much the trees use it to split the accidents, not in which direction it acts, so it is read together with the odds ratios. Five predictors stand out: skidding or self-accident (about 0.15), motorcycle (0.15), darkness (0.14), bicycle (0.12) and minor road (0.10); all the others are below 0.05. Skidding, motorcycle and bicycle also have the largest odds ratios in the logistic regression. Darkness and minor road are more surprising, since darkness has no detectable effect in the logistic regression (OR = 0.95, p = 0.54). This measure favours variables that split the accidents into two balanced groups (27% of the accidents happen in the dark), even when they carry little information.
+The importance of a variable measures how much the trees use it to split the accidents, not in which direction it acts, so it is read together with the odds ratios. Five predictors stand out: skidding or self-accident (about 0.15), motorcycle (0.15), darkness (0.14), bicycle (0.12) and minor road (0.10); all the others are below 0.05. Skidding, motorcycle and bicycle also have the largest odds ratios in the logistic regression. Darkness and minor road are more surprising, since darkness has no detectable effect in the logistic regression (OR = 0.95, p = 0.54). This measure favors variables that split the accidents into two balanced groups (27% of the accidents happen in the dark), even when they carry little information.
 
 ```{python}
 #| label: eda-check-importance
@@ -403,8 +418,9 @@ print(importances.head(10).round(3))
 |---|---|---|---|---|
 | 1.1 | Chi-square goodness-of-fit | Month, weekday, hour | Not uniform for all three (p < 0.001) | – |
 | 1.2 | Chi-square independence | Road type × severity | Significant (p = 0.007); motorway has fewer severe accidents (22.8%) | V = 0.057 |
-| 1.3 | Mann-Whitney U | Weather × severity | No meaningful difference (wind speed p = 0.025, negligible) | r ≤ 0.045 |
-| 1.3 | Chi-square independence | Rain, darkness × accident type | Darkness clearly associated, rain weakly (both p < 0.001) | V = 0.167, 0.089 |
+| 1.2 | Chi-square independence | Speed limit (3 bands) × severity | Not significant (p = 0.138) | V = 0.034 |
+| 1.3 | Mann-Whitney U | Weather × severity | No meaningful difference (wind speed p = 0.006, negligible) | r ≤ 0.055 |
+| 1.3 | Chi-square independence | Darkness, rain (indicative) × accident type | Darkness clearly associated, rain weakly (both p < 0.001) | V = 0.167, 0.090 |
 | 1.4 | Logistic regression | Predictors → severe or fatal | Test AUC 0.63, recall 0.49; highest odds ratios: skidding 2.90, head-on 2.49, bicycle 2.14, motorcycle 1.99 | – |
 | 1.4 | Random forest | Predictors → severe or fatal | Test AUC 0.62, recall 0.58 | – |
 | 1.4 | Decision threshold (recall target 70%) | Both models | Threshold 0.44; recall 0.73 (logistic) and 0.66 (forest) on the test set | – |
@@ -419,7 +435,7 @@ This section presents the final analysis of our work. For each research question
 
 ### RQ 1.1: How does the frequency of injury-related road traffic accidents vary across time?
 
-The exploratory analysis revealed a very clear rhythm (@fig-weekday-hour). On weekdays, accidents peak in the morning (7h–9h) and even more in the evening (16h–19h): these five hours account for 41.4% of the accidents, while they cover only 20.8% of the day. At the weekend, the morning peak disappears and 19.7% of the accidents happen between midnight and 6h, against 4.4% on weekdays. The chi-square goodness-of-fit tests confirm that these differences are not due to chance (@tbl-gof). They reject a uniform distribution for the weekday (χ² = 180.3), the month (χ² = 181.7) and the hour (χ² = 1,256.0), all with p < 0.001. Accidents are most frequent on Fridays (650, against 519.3 expected), in June (419) and at 17h (358), and least frequent on Sundays (300), in December (177) and at 3h (28).
+The exploratory analysis revealed a very clear rhythm (@fig-weekday-hour). On weekdays, accidents peak in the morning (7:00 to 8:59) and even more in the evening (16:00 to 18:59): these five hours account for 41.4% of the accidents, while they cover only 20.8% of the day. At the weekend, the morning peak disappears and 19.7% of the accidents happen between midnight and 6h, against 4.4% on weekdays. The chi-square goodness-of-fit tests confirm that these differences are not due to chance (@tbl-gof). They reject a uniform distribution for the weekday (χ² = 180.3), the month (χ² = 181.7) and the hour (χ² = 1,256.0), all with p < 0.001. Accidents are most frequent on Fridays (650, against 519.3 expected), in June (419) and at 17h (358), and least frequent on Sundays (300), in December (177) and at 3h (28).
 
 We conclude that the frequency of accidents follows the rhythm of mobility: commuting on weekdays, outings on weekend nights and more travel in the warm months. Time, however, explains little of the severity, since the share of severe or fatal accidents stays between 30.1% and 39.1% in every month.
 
@@ -431,20 +447,20 @@ This result, however, seems to come from the accidents that happen there rather 
 
 ### RQ 1.3: Are weather conditions associated with the frequency, the severity and the type of injury-related road traffic accidents? If yes, how?
 
-For frequency, the exploratory analysis shows that, at the same hour, there are about 20% to 40% fewer accidents than usual between 0°C and 5°C, and about 25% more above 20°C (r = 0.12, p < 0.001, @fig-rq13). This correlation remains weak, and temperature is strongly linked to the season and to daylight. We therefore interpret it mainly as a mobility effect: the share of accidents involving a bicycle rises from 21.5% in December to 38.5% in August (@fig-users-month), which suggests that more people are on the road when it is warm.
+For frequency, the exploratory analysis shows that, at the same hour, there are about 20% fewer accidents than usual below 5°C, and about 20% more above 20°C (r = 0.11, p < 0.001, @fig-rq13). This correlation remains weak, and temperature is strongly linked to the season and to daylight. We therefore interpret it mainly as a mobility effect: the share of accidents involving a bicycle rises from 21.5% in December to 38.5% in August (@fig-users-month), which suggests that more people are on the road when it is warm.
 
-Severity, on the other hand, hardly changes with the weather. The share of severe accidents is 34.4% with rain against 34.0% without, and the Mann-Whitney U tests show no meaningful difference between light and severe accidents for any of the five weather variables (all |r| < 0.05, @tbl-mannwhitney). The only p-value below 0.05, for wind speed (p = 0.025), corresponds to a negligible effect and can be explained by the number of tests carried out.
+Severity, on the other hand, hardly changes with the weather. The share of severe accidents is 33.3% with rain against 34.6% without, and the Mann-Whitney U tests show no meaningful difference between light and severe accidents for any of the five weather variables (all |r| < 0.06, @tbl-mannwhitney). The only p-value below 0.05, for wind speed (p = 0.006), corresponds to a negligible effect (r = −0.055).
 
-It is mainly darkness that changes the way accidents happen (@fig-type-conditions). Darkness is clearly associated with the type of accident (χ² = 100.8, p < 0.001, V = 0.167, @tbl-type-dark): skidding or self-accidents rise from 26.9% of the accidents in daylight to 43.2% in the dark. Rain is only weakly associated with the type of accident (V = 0.089), and no accident type stands out. This agrees with studies showing that collisions are more likely after dark than in daylight, at least for pedestrians [@uttley2017], although the size of the difference depends on the method used [@fotios2021].
+It is mainly darkness that changes the way accidents happen (@fig-type-conditions). Darkness is clearly associated with the type of accident (χ² = 100.8, p < 0.001, V = 0.167, @tbl-type-dark): skidding or self-accidents rise from 26.9% of the accidents in daylight to 43.2% in the dark. Rain is only weakly associated with the type of accident (V = 0.090), and no accident type clearly stands out. This agrees with studies showing that collisions are more likely after dark than in daylight, at least for pedestrians [@uttley2017], although the size of the difference depends on the method used [@fotios2021].
 
 ### RQ 1.4: Can the severity of accidents be anticipated based on road conditions and accident characteristics?
 
 The exploratory analysis already showed that severity varies strongly with the type of accident, from 22.8% for rear-end collisions to 45.6% for skidding or self-accidents (@fig-type-severity). It also varies with the road users involved: 38.2% of the accidents with a two-wheeler are severe or fatal, against 23.4% without one. The models confirm the importance of these factors, but also show their limits. A model that always predicts a light accident reaches 65.9% accuracy without ever detecting a severe one, so we evaluated our models mainly on recall and AUC.
 
-On the test set, the logistic regression reaches an AUC of 0.63 (recall 0.49) and the random forest an AUC of 0.62 (recall 0.58), and neither is clearly better (@tbl-model-comparison). With a threshold of 0.44, the logistic regression detects 73% of the severe accidents, but at the cost of about 1.5 false alarms for each severe accident found (@tbl-threshold). The highest odds ratios belong to skidding or self-accidents (2.90), head-on collisions (2.49), bicycles (2.14) and motorcycles (1.99), whereas darkness has no effect on severity (OR = 0.95, p = 0.54). Severity can therefore only be partly anticipated. Our models help to identify risk factors, but not to predict the outcome of an individual accident. The importance of motorcyclists and pedestrians in our models is in line with studies of vulnerable road users, where motorcyclists are the most exposed to severe outcomes, followed by pedestrians and bicyclists [@komol2021].
+On the test set, the logistic regression reaches an AUC of 0.63 (recall 0.49) and the random forest an AUC of 0.62 (recall 0.58), and neither is clearly better (@tbl-model-comparison). With a threshold of 0.44, the logistic regression detects 73% of the severe accidents, but at the cost of about 1.5 false alarms for each severe accident found (@tbl-threshold). The highest odds ratios belong to skidding or self-accidents (2.90), head-on collisions (2.49), bicycles (2.14) and motorcycles (1.99), whereas darkness has no effect on severity (OR = 0.95, p = 0.54). Severity can therefore only be partly anticipated. Our models help to identify risk factors, but not to predict the outcome of an individual accident. The importance of motorcyclists and bicyclists in our models is in line with studies of vulnerable road users, where motorcyclists are the most exposed to severe outcomes, followed by pedestrians and bicyclists [@komol2021]. Pedestrians, however, do not stand out in our data: 34.6% of the accidents involving a pedestrian are severe or fatal, against 34.1% of the others, and their odds ratio is not significant. We cannot explain this difference with our data.
 
 ### Main Research Question: Which factors are associated with the frequency and severity of injury-related road traffic accidents in the Canton of Geneva between 2023 and 2025?
 
-Taken together, the results of the four sub-questions show that the frequency and the severity of accidents in Geneva depend on different factors. The context of the accident, that is the hour, the season, the temperature, the darkness and the type of road, mainly determines how many accidents happen and what type they are. Severity depends mainly on what physically happens and on who is involved. Cyclists and motorcyclists, who have no bodywork to protect them, have about twice the odds of a severe outcome.
+Taken together, the results of the four sub-questions show that the frequency and the severity of accidents in Geneva depend on different factors. The context of the accident, that is the hour, the season, the temperature, the darkness and the type of road, is mainly associated with how many accidents happen and what type they are. Severity depends mainly on what physically happens and on who is involved. Cyclists and motorcyclists, who have no bodywork to protect them, have about twice the odds of a severe outcome.
 
 These conclusions are in line with studies finding that the weather is more clearly related to the frequency of accidents than to their severity [@theofilatos2014]. The absence of a rain effect, however, differs from earlier results showing a clearly higher accident risk when it rains [@brodsky1988], probably because our weather data are averages over several days, which dilutes rainy episodes [@eisenberg2004]. For prevention, our results therefore point to two-wheel users, commuting hours and night-time self-accidents as priority targets, rather than weather conditions.
