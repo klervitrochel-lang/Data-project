@@ -2,13 +2,11 @@
 
 ## Sources
 
-Our project combines three open datasets published by Swiss public institutions. The accident and weather data were downloaded as CSV files, and the speed limits as a zip file containing a shapefile.
+Our project combines three open datasets published by Swiss public institutions. No other dataset was needed to answer our research questions, as these three datasets together describe the temporal, geographic, meteorological and road conditions of each accident. The accident and weather data were downloaded as CSV files, and the speed limits as a zip file containing a shapefile.
 
 - **Road traffic accidents with personal injury**, from the Federal Roads Office (FEDRO) [@fedro2026], obtained through the Data Catalog of the Swiss Federal Spatial Data Infrastructure. The raw file contains all police-recorded road accidents with injuries in Switzerland from 2011 to 2025: 267,761 accidents described in 36 columns, most of them repeated in German, French, Italian and English.
-- **Hourly weather measurements** from the Geneva-Cointrin (GVE) station, from the Federal Office of Meteorology and Climatology [@meteoswiss2026]. The raw file covers data from 2020 to 2025: 52,608 hourly observations and 36 weather variables.
+- **Hourly weather measurements** from the Geneva-Cointrin (GVE) station, from the Federal Office of Meteorology and Climatology [@meteoswiss2026]. The raw file covers data from 2020 to 2025: 52,608 hourly observations and 36 weather variables. As the canton is small in area, we consider that the measurements of this station give a reasonable approximation of the weather across the canton.
 - **Speed limits** on the road network of the Canton of Geneva ("Limitations de vitesse"), published by the Department of Health and Mobility (Office cantonal des transports) on the Geneva territorial information system [@sitg2026]. The layer is a shapefile of 13,424 zones covering the roads of the canton, each with its speed limit (from 0 to 80 km/h). It is updated daily; the data were extracted from the SITG geodatabase on the evening of Friday 20 November 2026 and packaged in a download file created on 22 November 2026.
-
-We chose these datasets because they are official, free of access and cover the same place and period. The accident data tells us what happened, when and where, the weather data gives us the conditions at that time, and the speed limits describe the road where each accident occurred. No other dataset was needed to answer our research questions.
 
 ## Data Source Documentation
 
@@ -22,7 +20,7 @@ We chose these datasets because they are official, free of access and cover the 
 
 : Data sources used in this project {#tbl-sources}
 
-As required by the terms of use of the SITG, the source of the speed limits is: *Source : Portail des données SITG (État de Genève), extrait en date du 20.11.2026.*
+As required by the terms of use of the SITG, the source of the speed limits is: *Source : Portail des données SITG (État de Genève) [@sitg2026], extrait en date du 20.11.2026.*
 
 ## Description
 
@@ -61,20 +59,6 @@ The weather variables are averages of several days, as explained in @sec-wrangli
 - **Time period**: from January 2023 to December 2025 (1,230 accidents in 2023, 1,199 in 2024 and 1,206 in 2025)
 - **Geographic coverage**: Canton of Geneva
 - **Key variables**: SeverityCategory (and SevereOrFatal), RoadType, AccidentType, Pedestrian, Bicycle, Motorcycle, the time variables (Year, Month, WeekDay, Hour), the weather variables, dark and SpeedLimit
-
-@tbl-severity-road shows how the accidents are distributed according to their severity and to the type of road, which are the two variables at the center of our research questions. The numbers come from the final dataset, which is built in @sec-wrangling.
-
-| Variable | Category | Number of accidents | Share (%) |
-|:--------------------|:----------------------------|-------------:|-----------:|
-| Severity | Accident with light injuries | 2,394 | 65.9 |
-| Severity | Accident with severe injuries | 1,207 | 33.2 |
-| Severity | Accident with fatalities | 34 | 0.9 |
-| Road type | Principal road | 1,968 | 54.1 |
-| Road type | Minor road | 1,394 | 38.3 |
-| Road type | Motorway | 158 | 4.3 |
-| Road type | Other | 115 | 3.2 |
-
-: Distribution of the accidents by severity and by road type {#tbl-severity-road}
 
 ## Loading Data
 
@@ -146,7 +130,7 @@ display(Markdown(md_table(speed_raw.drop(columns="geometry").head())))
 
 ### General Transformations
 
-**Accident data.** We kept only the English labels of the variables needed for our research questions. Internal codes (e.g. "at2" for accident type or "as2" for Accident Severity Category), translations in other languages, duplicate time formats and administrative codes were removed, as they were either redundant or not relevant to our analysis. The "Canton Code" was kept at first in order to filter on Geneva (17,035 accidents between 2011 and 2025) but was deleted afterwards since the Canton is always "GE". We then had to narrow down the years we would choose; 2023-2025 were selected to avoid distortions caused by the COVID-19 pandemic. We therefore ended up with a final dataset containing 3,635 accidents, which is slightly more than what was mentioned in the proposal. The variables were renamed with shorter names to make the analysis easier. From the severity category, we created two new variables: "Severity Level", an ordinal variable (1 = light, 2 = severe, 3 = fatal) used for visualizations, and "Severe Or Fatal", a binary one (0 = light, 1 = severe or fatal) used as the target of the classification. We put fatal and severe accidents in one category because fatal accidents are too rare (34 cases only) to form a separate class.
+**Accident data.** We kept only the English labels of the variables needed for our research questions. Internal codes (e.g. "at2" for accident type or "as2" for Accident Severity Category), translations in other languages, duplicate time formats and administrative codes were removed, as they were either redundant or not relevant to our analysis. The “Canton Code” was kept at first in order to filter on Geneva (17,035 accidents between 2011 and 2025) but was deleted afterwards since the Canton is always “GE”. AccidentLocation_E and AccidentLocation_N were also kept in order to help us create the GPS coordinates ("lon" and "lat"). We then had to narrow down the years we would choose; 2023-2025 were selected to avoid distortions caused by the COVID-19 pandemic. We therefore ended up with a final dataset containing 3,635 accidents, which is slightly more than what was mentioned in the proposal. The variables were renamed with shorter names to make the analysis easier. From the severity category, we created two new variables: "Severity Level", an ordinal variable (1 = light, 2 = severe, 3 = fatal) used for visualizations, and "Severe Or Fatal", a binary one (0 = light, 1 = severe or fatal) used as the target of the classification. We put fatal and severe accidents in one category because fatal accidents are too rare (34 cases only) to form a separate class.
 
 ```{python}
 #| label: wrangle-accidents
@@ -417,13 +401,4 @@ For the speed limits, `{python} n_no_speed` accidents (`{python} f"{100 * n_no_s
 
 **Identical rows.** Lastly, we noticed that some rows have exactly the same values: 79 accidents share all their characteristics with another one when the location is ignored. As all the accident IDs are unique and their coordinates differ, we concluded that these are just different accidents with the same characteristics, so it is relevant to keep them.
 
-**Outliers.** The weather variables have no impossible values (@tbl-weather-range). The maximum precipitation (7.1 mm) is rare but possible, so we kept it.
-
-```{python}
-#| label: tbl-weather-range
-#| tbl-cap: "Range of the weather variables in the final dataset"
-
-weather_range = accidents_meteo[weather_variables].agg(["min", "max"]).T.round(2)
-weather_range.index.name = "Variable"
-display(Markdown(md_table(weather_range, index=True)))
-```
+**Outliers.** The weather variables have no impossible values (@tbl-weather-summary). The maximum precipitation (7.1 mm) is rare but possible, so we kept it.

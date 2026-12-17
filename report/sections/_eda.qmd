@@ -206,7 +206,7 @@ for c in ax.containers:
 plt.title("Share of severe or fatal accidents by time of day")
 plt.xlabel("")
 plt.ylabel("% severe or fatal")
-plt.legend(title="")
+plt.legend(title="", loc="lower left", bbox_to_anchor=(1.01, 0))
 plt.show()
 ```
 
@@ -258,7 +258,8 @@ plt.xticks(range(1, 13))
 plt.title("Share of accidents involving each type of road user, by month")
 plt.xlabel("Month")
 plt.ylabel("% of accidents of the month")
-plt.legend(title="")
+plt.legend(title="", loc="lower left", bbox_to_anchor=(1.01, 0))
+plt.tight_layout()
 plt.show()
 ```
 
@@ -339,7 +340,8 @@ for c in ax.containers:
 plt.title("Share of severe or fatal accidents by road type, with and without two-wheelers")
 plt.xlabel("")
 plt.ylabel("% severe or fatal")
-plt.legend(title="")
+plt.legend(title="", loc="lower left", bbox_to_anchor=(1.01, 0))
+plt.tight_layout()
 plt.show()
 ```
 
@@ -406,7 +408,8 @@ for c in ax.containers:
 plt.title("Share of severe or fatal accidents depending on who is involved")
 plt.xlabel("")
 plt.ylabel("% severe or fatal")
-plt.legend(title="", loc="lower right")
+plt.legend(title="", loc="lower left", bbox_to_anchor=(1.01, 0))
+plt.tight_layout()
 plt.show()
 ```
 
@@ -417,7 +420,7 @@ plt.show()
 print(actors.groupby(["Actor", "Involved"])["SeverePct"].agg(["count", "mean"]).round(1))
 ```
 
-As @fig-type-severity shows, the most severe types are the skidding or self-accidents (45.6% severe or fatal, 1,138 accidents) and the head-on collisions (44.7%, 103 accidents), far above the average of 34.1%. At the other end, rear-end collisions are the least severe (22.8%), which is consistent with the fact that they are the most frequent type on motorways. Most of the skidding or self-accidents involve a two-wheeler (74.4%), and they are much more often severe or fatal in that case (51.4% against 28.9%), so the type of accident and the road user are linked. @fig-actors looks at the road users directly: when a bicycle is involved, 40.3% of the accidents are severe or fatal, against 31.2% when it is not. For motorcycles, the figures are 36.3% against 32.6%. Surprisingly, the share is almost the same whether a pedestrian is involved (34.6%) or not (34.1%).
+As @fig-type-severity shows, the most severe types are the skidding or self-accidents (45.6% severe or fatal, 1,138 accidents) and the head-on collisions (44.7%, 103 accidents), far above the average of 34.1%. On the other hand, rear-end collisions are the least severe (22.8%), which is consistent with the fact that they are the most frequent type on motorways. Most of the skidding or self-accidents involve a two-wheeler (74.4%), and they are much more often severe or fatal in that case (51.4% against 28.9%), so the type of accident and the road user are linked. @fig-actors looks at the road users directly: when a bicycle is involved, 40.3% of the accidents are severe or fatal, against 31.2% when it is not. For motorcycles, the figures are 36.3% against 32.6%. Surprisingly, the share is almost the same whether a pedestrian is involved (34.6%) or not (34.1%).
 
 We finally look at another characteristic of the road, the speed limit. @fig-speed-map adds the speed limits of the roads to the accidents of the city center.
 
