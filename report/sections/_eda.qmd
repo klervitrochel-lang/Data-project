@@ -659,14 +659,16 @@ The exploration shows a clear story. Accidents happen mostly at commuting hours 
 
 | Variable | What we observe | Link with severity |
 |:---|:---|:---|
-| Two-wheeler involved | 38.2% severe or fatal with a two-wheeler, 23.4% without (bicycle: 40.3% against 31.2%) | Strong |
+| Two-wheeler involved | 38.2% severe or fatal with a two-wheeler, 23.4% without (bicycle: 40.3% against 31.2%) | Strong (odds ratios 1.99–2.90, Table 12) |
 | Type of accident | From 22.8% (rear-end) to 45.6% (skidding or self-accident) | Strong |
-| Road type | 22.8% on motorways, between 33.2% and 38.3% on other roads | Weak (V = 0.057, and partly explained by the road users) |
+| Road type | 22.8% on motorways, between 33.2% and 38.3% on other roads | Very weak (V = 0.057, and partly explained by the road users) |
 | Time of day | Higher at night and on weekend mornings (37.7% to 46.7%) | Moderate |
 | Speed limit | 33.7% up to 50 km/h, 37.9% at 60-80 km/h (p = 0.138) | Weak, not significant |
 | Weather (temperature, precipitation, humidity, wind, sunshine) | Very small differences between light and severe accidents (@fig-pairplot) | None visible |
-| Darkness | 35.5% in the dark, 33.6% in daylight | Very weak |
+| Darkness | 35.5% in the dark, 33.6% in daylight | No detectable effect (OR = 0.95, p = 0.54) |
 
 : Variables that seem related to the severity of an accident {#tbl-summary}
+
+V, r and odds ratios are not on the same scale and cannot be compared directly.
 
 Because the time, the weather and the light are strongly related to each other, and because the severity is related to the type of accident and to the road users, a model that predicts the severity should not be expected to perform very well. We test these relations with statistical tests and with classification models in @sec-tests.

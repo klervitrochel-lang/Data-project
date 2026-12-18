@@ -24,7 +24,7 @@ As required by the terms of use of the SITG, the source of the speed limits is: 
 
 ## Description
 
-The raw accident file contains, for each accident, a technical code (for example "at2" for the accident type or "as2" for the severity category) and its translation in four languages. The variables that we use describe the type and the severity of the accident, whether a pedestrian, a bicycle or a motorcycle was involved, the type of road, the location (Swiss coordinates), the canton and the year, month, weekday and hour of the accident. The raw weather file contains 36 variables measured every hour, from which we kept five. The speed-limit layer contains the speed limit (in km/h), the type of limitation and the geometry of each zone.
+Each of the three raw sources describes a different aspect of the accidents. The raw accident file contains, for each accident, technical codes (for example "at2" for the accident type or "as2" for the severity category) and their translation in four languages. From it, we keep the type and the severity of the accident, whether a pedestrian, a bicycle or a motorcycle was involved, the type of road, the location (Swiss coordinates), the canton, and the year, month, weekday and hour of the accident. The raw weather file contains 36 variables measured every hour, from which we keep five: temperature, precipitation, humidity, wind speed and sunshine duration. The speed-limit layer contains the speed limit (in km/h), the type of limitation and the geometry of each zone, and we keep the speed limit of the nearest road.
 
 @tbl-variables describes the variables of our final dataset.
 
@@ -58,7 +58,7 @@ The weather variables are averages of several days, as explained in @sec-wrangli
 - **Number of variables**: 23
 - **Time period**: from January 2023 to December 2025 (1,230 accidents in 2023, 1,199 in 2024 and 1,206 in 2025)
 - **Geographic coverage**: Canton of Geneva
-- **Key variables**: SeverityCategory (and SevereOrFatal), RoadType, AccidentType, Pedestrian, Bicycle, Motorcycle, the time variables (Year, Month, WeekDay, Hour), the weather variables, dark and SpeedLimit
+- **Key variables**: SeverityCategory (and SevereOrFatal), RoadType, AccidentType, Pedestrian, Bicycle, Motorcycle, the time variables (Year, Month, WeekDay, Hour), the weather variables (temperature, precipitation, humidity, wind_speed, sunshine), dark and SpeedLimit
 
 ## Loading Data
 
@@ -130,7 +130,7 @@ display(Markdown(md_table(speed_raw.drop(columns="geometry").head())))
 
 ### General Transformations
 
-**Accident data.** We kept only the English labels of the variables needed for our research questions. Internal codes (e.g. "at2" for accident type or "as2" for Accident Severity Category), translations in other languages, duplicate time formats and administrative codes were removed, as they were either redundant or not relevant to our analysis. The “Canton Code” was kept at first in order to filter on Geneva (17,035 accidents between 2011 and 2025) but was deleted afterwards since the Canton is always “GE”. AccidentLocation_E and AccidentLocation_N were also kept in order to help us create the GPS coordinates ("lon" and "lat"). We then had to narrow down the years we would choose; 2023-2025 were selected to avoid distortions caused by the COVID-19 pandemic. We therefore ended up with a final dataset containing 3,635 accidents, which is slightly more than what was mentioned in the proposal. The variables were renamed with shorter names to make the analysis easier. From the severity category, we created two new variables: "Severity Level", an ordinal variable (1 = light, 2 = severe, 3 = fatal) used for visualizations, and "Severe Or Fatal", a binary one (0 = light, 1 = severe or fatal) used as the target of the classification. We put fatal and severe accidents in one category because fatal accidents are too rare (34 cases only) to form a separate class.
+Regarding the **accident data**, we kept only the English labels of the variables needed for our research questions. Internal codes (e.g. "at2" for accident type or "as2" for Accident Severity Category), translations in other languages, duplicate time formats and administrative codes were removed, as they were either redundant or not relevant to our analysis. The “Canton Code” was kept at first in order to filter on Geneva (17,035 accidents between 2011 and 2025) but was deleted afterwards since the Canton is always “GE”. AccidentLocation_E and AccidentLocation_N were also kept in order to help us create the GPS coordinates ("lon" and "lat"). We then had to narrow down the years we would choose; 2023-2025 were selected to avoid distortions caused by the COVID-19 pandemic. We therefore ended up with a final dataset containing 3,635 accidents, which is slightly more than what was mentioned in the proposal. The variables were renamed with shorter names to make the analysis easier. From the severity category, we created two new variables: "Severity Level", an ordinal variable (1 = light, 2 = severe, 3 = fatal) used for visualizations, and "Severe Or Fatal", a binary one (0 = light, 1 = severe or fatal) used as the target of the classification. We put fatal and severe accidents in one category because fatal accidents are too rare (34 cases only) to form a separate class.
 
 ```{python}
 #| label: wrangle-accidents
@@ -195,7 +195,7 @@ accidents["SevereOrFatal"] = (accidents["SeverityLevel"] >= 2).astype(int)
 print("Accident table after cleaning:", accidents.shape)
 ```
 
-**Weather data.** Five variables were selected and renamed: temperature (°C), precipitation (mm), relative humidity (%), wind speed (km/h) and sunshine duration (min/h). We converted the timestamp variable into a date format, from UTC (the time reference of MeteoSwiss) to Swiss local time, and shifted it back by one hour because MeteoSwiss timestamps mark the end of each hourly interval, kept the years 2023 to 2025 (26,304 hourly observations), and extracted the year, month, weekday and hour to create new columns.
+Regarding the **weather data**, five variables were selected and renamed: temperature (°C), precipitation (mm), relative humidity (%), wind speed (km/h) and sunshine duration (min/h). We converted the timestamp variable into a date format, from UTC (the time reference of MeteoSwiss) to Swiss local time, and shifted it back by one hour because MeteoSwiss timestamps mark the end of each hourly interval, kept the years 2023 to 2025 (26,304 hourly observations), and extracted the year, month, weekday and hour to create new columns.
 
 ```{python}
 #| label: wrangle-weather
@@ -238,7 +238,7 @@ print("Hourly weather observations, 2023-2025:", meteo.shape[0])
 print("Missing values in the five weather variables:", met_missing)
 ```
 
-**Linking the two datasets.** The final dataset was created by merging the two datasets in a way that would make it easy to perform analyses. Since the accident dataset does not contain the exact date of the accident (only the year, month, day of the week, and time, e.g. a row would contain the information about an accident that occurred on a Tuesday in May 2023 between 17h and 18h), we had to average the weather variables for each combination of year × month × weekday × hour (6,048 combinations = 3 years × 12 months × 7 weekdays × 24 hours). For example, all Tuesdays of May 2023 between 17h and 18h were averaged together. This was done with loops over these four variables. Each accident was then matched to the weather of its time slot through a left merge on these four variables, and all 3,635 accidents found a match.
+The final dataset was created by merging the two datasets in a way that would make it easy to perform analyses. Since the accident dataset does not contain the exact date of the accident (only the year, month, day of the week, and time, e.g. a row would contain the information about an accident that occurred on a Tuesday in May 2023 between 17h and 18h), we had to average the weather variables for each combination of year × month × weekday × hour (6,048 combinations = 3 years × 12 months × 7 weekdays × 24 hours). For example, all Tuesdays of May 2023 between 17h and 18h were averaged together. This was done with loops over these four variables. Each accident was then matched to the weather of its time slot through a left merge on these four variables, and all 3,635 accidents found a match.
 
 ```{python}
 #| label: weather-average
@@ -277,7 +277,7 @@ print("Accidents matched to a weather slot:", (accidents_meteo["_merge"] == "bot
 accidents_meteo = accidents_meteo.drop(columns=["_merge", "CantonCode", "MunicipalityCode"])
 ```
 
-**Darkness.** We also derived a "dark" variable (1 = dark and 0 = daylight). Darkness was derived from the hour of the accident and the sunrise and sunset times in Geneva on the 15th of each month [@timeanddate2026].
+In addition, we derived a **darkness variable** ("dark", 1 = dark and 0 = daylight) from the hour of the accident and the sunrise and sunset times in Geneva on the 15th of each month [@timeanddate2026].
 
 ```{python}
 #| label: dark-variable
@@ -299,7 +299,7 @@ accidents_meteo["dark"] = ((middle_of_hour < sunrise) | (middle_of_hour > sunset
 print("Accidents in daylight (0) and in the dark (1):", accidents_meteo["dark"].value_counts().to_dict())
 ```
 
-**Merged categories.** Two categories with very few observations were merged so that statistical tests remain valid: expressways (4 accidents) with motorways, and accidents involving animals (3 accidents) with "Other". We kept the original variables and stored the merged versions in two new columns, then gave the merged versions the original names for the rest of the analysis.
+Furthermore, two **categories with very few observations** were merged so that statistical tests remain valid: expressways (4 accidents) with motorways, and accidents involving animals (3 accidents) with "Other". We kept the original variables and stored the merged versions in two new columns, then gave the merged versions the original names for the rest of the analysis.
 
 ```{python}
 #| label: merged-categories
@@ -316,7 +316,7 @@ accidents_meteo = accidents_meteo.rename(columns={"AccidentTypeGrouped": "Accide
 print(accidents_meteo["RoadType"].value_counts().to_dict())
 ```
 
-**Geographic data.** In order to create geographic maps that show where each accident happened, the LV95 coordinates (from the raw dataset) were converted to latitude and longitude with the approximate formulas of swisstopo, so the accidents could be shown on interactive maps. Each accident was then matched to the nearest zone of the SITG speed-limit layer within 20 m, which gave the "SpeedLimit" variable.
+Finally, in order to create **geographic maps** that show where each accident happened, the LV95 coordinates of the raw accident dataset (FEDRO) were converted to latitude and longitude with the approximate formulas of swisstopo, the Swiss Federal Office of Topography, so that the accidents could be shown on interactive maps. Each accident was then matched to the nearest zone of the SITG speed-limit layer within 20 m, which gave the "SpeedLimit" variable.
 
 ```{python}
 #| label: coordinates
@@ -391,14 +391,12 @@ For the speed limits, `{python} n_no_speed` accidents (`{python} f"{100 * n_no_s
 
 ### Listing Anomalies and Outliers
 
-**No exact date of the accident.** The first challenge that we encountered was the lack of information about the exact date of the accident. In fact, for privacy reasons, FEDRO can only publish the year, the month, the weekday and the timeslot of each accident. In order to be as precise as possible, we decided not to link the two datasets at a monthly level only but to match each accident to the average weather of its year × month × weekday × hour slot. Therefore, it is important to say that each weather value remains an average over the 4 to 5 matching days of the month, not the weather at the exact moment of the accident. The timestamps of the weather file are given in universal time (UTC) and mark the end of each hourly interval [@meteoswissdocs2026]; we converted them to Swiss local time and shifted them back by one hour, so that the weather hour matches the local hour of the accidents.
+The first challenge that we encountered was the lack of information about the exact date of the accident: for privacy reasons, FEDRO only publishes the year, the month, the weekday and the time slot of each accident. To be as precise as possible, we decided not to link the two datasets at a monthly level only, but to match each accident to the average weather of its **year × month × weekday × hour slot**. Each weather value is therefore an average over the 4 to 5 matching days of the month, and not the weather at the exact moment of the accident. In addition, the timestamps of the weather file are given in universal time (UTC) and mark the end of each hourly interval [@meteoswissdocs2026], so we converted them to Swiss local time and shifted them back by one hour, so that the weather hour matches the local hour of the accidents.
 
-**Weather shared by several accidents.** Because the weather is attached to a time slot and not to an individual accident, accidents that fall in the same slot receive exactly the same weather values: the 3,635 accidents are spread over 2,436 distinct slots, and 825 of these slots contain more than one accident (56% of all accidents). The weather observations are therefore not fully independent, which makes the p-values of the weather tests (@sec-tests) somewhat too optimistic. We therefore interpret them with caution and rely mainly on the size of the effects. This matters especially for rain: an accident is labeled "Rain" when the average precipitation of its slot is above 0 mm, that is, when rain was recorded in that hour on at least one of the 4 to 5 matching days. This is why 35.6% of the accidents are labeled "Rain", whereas only about 11% of all hours of 2023-2025 are rainy in Geneva. "Rain" therefore means "rain possible at this time of the year and of the day" and not "rain at the moment of the accident", so the tests on rain are only indicative.
+A consequence is that the weather is attached to a time slot and not to an individual accident, so accidents that fall in the same slot receive exactly the same weather values. In our final dataset, the 3,635 accidents are spread over 2,436 distinct slots, and 825 of these slots contain more than one accident (56% of all accidents). The weather observations are therefore not fully independent, which makes the p-values of the weather tests (@sec-tests) somewhat too optimistic: we interpret them with caution and rely mainly on the size of the effects. This matters especially for **rain**. An accident is labeled "Rain" when the average precipitation of its slot is above 0 mm, that is, when rain was recorded in that hour on at least one of the 4 to 5 matching days. This is why 35.6% of the accidents are labeled "Rain", whereas only about 11% of all hours of 2023-2025 are rainy in Geneva. "Rain" therefore means "rain possible at this time of the year and of the day" and not "rain at the moment of the accident", so the tests on rain are only indicative.
 
-**Day and night.** Our first day/night variable was defined as hours without any sunshine. However, this rule also classified cloudy daytime hours as night (179 accidents). We therefore replaced it with the dark variable based on sunrise and sunset times, and kept sunshine duration as a separate weather variable. As we used mid-month times, accidents occurring in the hour around sunrise or sunset may occasionally be misclassified.
+The same limit affected our **day and night variable**. Our first definition classified as night every hour without any sunshine, but this rule also classified cloudy daytime hours as night (179 accidents). We therefore replaced it with the dark variable based on sunrise and sunset times, and kept the sunshine duration as a separate weather variable. As we used mid-month times, accidents occurring in the hour around sunrise or sunset may occasionally be misclassified.
 
-**Rare categories.** While working on the data, we also noticed that two categories were not well represented: expressways and accidents involving animals had only 4 and 3 accidents. With so few cases, statistical tests are most of the time not valid and percentages are unreliable, so these categories were merged with similar ones.
+We also checked the categories and the rows of the accident table. Two **rare categories** were not well represented: expressways and accidents involving animals had only 4 and 3 accidents. With so few cases, statistical tests are most of the time not valid and percentages are unreliable, so these categories were merged with similar ones, as explained above. Lastly, 79 accidents share all their characteristics with another one when the location is ignored. As all the accident IDs are unique and their coordinates differ, we concluded that these are different accidents with the same characteristics, so it is relevant to keep them.
 
-**Identical rows.** Lastly, we noticed that some rows have exactly the same values: 79 accidents share all their characteristics with another one when the location is ignored. As all the accident IDs are unique and their coordinates differ, we concluded that these are just different accidents with the same characteristics, so it is relevant to keep them.
-
-**Outliers.** The weather variables have no impossible values (@tbl-weather-summary). The maximum precipitation (7.1 mm) is rare but possible, so we kept it.
+Finally, the weather variables have no **outliers** in the sense of impossible values (@tbl-weather-summary). The maximum precipitation (7.1 mm) is rare but possible, so we kept it.
