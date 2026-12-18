@@ -14,8 +14,8 @@ Our project combines three open datasets published by Swiss public institutions.
 
 | Dataset | Publisher | Period | Size of raw file | Access |
 |:--------------------|:--------------------|:----------|:---------------|:---------------------|
-| Road traffic accidents with personal injury | FEDRO | 2011-2025 | 267,761 rows, 36 columns | [geo.admin.ch data catalog](https://data.geo.admin.ch/browser/index.html#/collections/ch.astra.unfaellepersonenschaeden_alle) |
-| Hourly weather, Geneva-Cointrin (GVE) | MeteoSwiss | 2020-2025 | 52,608 rows, 36 columns | [MeteoSwiss data download](https://www.meteosuisse.admin.ch/services-et-publications/applications/ext/telecharger-des-donnees-sans-savoircoder.html) |
+| Road traffic accidents with personal injury | FEDRO | 2011-2025 | 267,761 rows, 36 columns | [geo.admin.ch data catalog](https://data.geo.admin.ch/browser/index.html#/collections/ch.astra.unfaelle-personenschaeden_alle/items/unfaelle-personenschaeden_alle) |
+| Hourly weather, Geneva-Cointrin (GVE) | MeteoSwiss | 2020-2025 | 52,608 rows, 36 columns | [MeteoSwiss data download](https://www.meteosuisse.admin.ch/services-et-publications/applications/ext/telecharger-des-donnees-sans-savoir-coder.html#lang=fr&mdt=homogenous&sid=GVE&col=ch.meteoschweiz.ogd-nbcn&di=monthly&pgid=&tr=historical&hdr=) |
 | Speed limits (OTC_LIMITATIONS_VITESSE) | Office cantonal des transports, State of Geneva | Daily update | 13,424 zones | [SITG open data portal](https://sitg.ge.ch) |
 
 : Data sources used in this project {#tbl-sources}
@@ -316,7 +316,7 @@ accidents_meteo = accidents_meteo.rename(columns={"AccidentTypeGrouped": "Accide
 print(accidents_meteo["RoadType"].value_counts().to_dict())
 ```
 
-Finally, in order to create **geographic maps** that show where each accident happened, the LV95 coordinates of the raw accident dataset (FEDRO) were converted to latitude and longitude with the approximate formulas of swisstopo, the Swiss Federal Office of Topography, so that the accidents could be shown on interactive maps. Each accident was then matched to the nearest zone of the SITG speed-limit layer within 20 m, which gave the "SpeedLimit" variable.
+Finally, in order to create **geographic maps** that show where each accident happened, the LV95 coordinates of the raw accident dataset (FEDRO) were converted to latitude and longitude with the approximate formulas of the Swiss Federal Office of Topography [@swisstopo2016], the Swiss Federal Office of Topography, so that the accidents could be shown on interactive maps. Each accident was then matched to the nearest zone of the SITG speed-limit layer within 20 m, which gave the "SpeedLimit" variable.
 
 ```{python}
 #| label: coordinates

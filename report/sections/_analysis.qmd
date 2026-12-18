@@ -312,7 +312,7 @@ importances = pd.Series(rf.feature_importances_, index=X.columns).sort_values(as
 print(importances.head(10).round(3))
 ```
 
-### Comparing the two models
+### Comparing the two models and choosing a decision threshold
 
 To see whether one of the two models is clearly better, we compare their test-set metrics (@tbl-model-comparison) and ROC curves (@fig-roc). Both models have an accuracy below the 65.9% of the baseline, but the baseline never detects a severe accident. The random forest has the higher recall (0.58 against 0.49) and F1 (0.49 against 0.47), the logistic regression the higher accuracy (0.62 against 0.59) and AUC (0.629 against 0.621). The differences are small and come from a single split, so we cannot say that one model is better. With an AUC of about 0.62–0.63, both models separate severe from light accidents only slightly better than chance: the available predictors (accident type, road users, road type and darkness) explain severity only to a limited extent.
 
@@ -356,9 +356,7 @@ plt.tight_layout()
 plt.show()
 ```
 
-### Trading missed accidents against false alarms
-
-A model gives each accident a probability of being severe or fatal, and a threshold turns it into a decision. A lower threshold finds more severe accidents but also flags more light accidents by mistake (false alarms, @fig-threshold). Since we have no real costs, we use an illustrative target: finding at least 70% of the severe accidents. We take the highest threshold that reaches it on the training set (cross-validated predictions) and apply it once to the test set. It is 0.44 for both models (@tbl-threshold). The logistic regression finds 180 of the 248 severe or fatal accidents (recall 0.73) with 284 false alarms, and the random forest finds 163 (recall 0.66) with 244 false alarms, so it does not quite reach the target. In both cases, about 1.5 false alarms come with each severe accident found. The 70% target only illustrates the trade-off: it is not an optimum.
+Both models miss many severe accidents at the default threshold (recall 0.49 and 0.58), so we also look at what happens when the decision threshold is lowered. A model gives each accident a probability of being severe or fatal, and a threshold turns it into a decision. A lower threshold finds more severe accidents but also flags more light accidents by mistake (false alarms, @fig-threshold). Since we have no real costs, we use an illustrative target: finding at least 70% of the severe accidents. We take the highest threshold that reaches it on the training set (cross-validated predictions) and apply it once to the test set. It is 0.44 for both models (@tbl-threshold). The logistic regression finds 180 of the 248 severe or fatal accidents (recall 0.73) with 284 false alarms, and the random forest finds 163 (recall 0.66) with 244 false alarms, so it does not quite reach the target. In both cases, about 1.5 false alarms come with each severe accident found. The 70% target only illustrates the trade-off: it is not an optimum.
 
 ```{python}
 #| label: fig-threshold
@@ -410,17 +408,18 @@ display(Markdown(md_table(pd.DataFrame(rows))))
 |---|---|---|---|---|
 | 1.1 | Chi-square goodness-of-fit | Month, weekday, hour | Not uniform for all three (p < 0.001) | – |
 | 1.2 | Chi-square independence | Road type × severity | Significant (p = 0.007); motorway has fewer severe accidents (22.8%) | V = 0.057 |
-| 1.2 | Chi-square independence | Speed limit (3 bands) × severity | Not significant (p = 0.138) | V = 0.034 |
 | 1.3 | Mann-Whitney U | Weather × severity | No meaningful difference (wind speed p = 0.006, negligible) | r ≤ 0.055 |
 | 1.3 | Chi-square independence | Darkness, rain (indicative) × accident type | Darkness clearly associated, rain weakly (both p < 0.001) | V = 0.167, 0.090 |
-| 1.4 | Logistic regression | Predictors → severe or fatal | Test AUC 0.63, recall 0.49; highest odds ratios: skidding 2.90, head-on 2.49, bicycle 2.14, motorcycle 1.99 | – |
+| 1.4 | Logistic regression | Predictors → severe or fatal | Test AUC 0.63, recall 0.49; highest odds ratios: skidding 2.90, head-on 2.49, bicycle 2.14, motorcycle 1.99 | OR 1.99–2.90 |
 | 1.4 | Random forest | Predictors → severe or fatal | Test AUC 0.62, recall 0.58 | – |
 
 : Summary of the statistical tests and models {#tbl-tests-summary}
 
+Effect sizes: V, r and OR are not on the same scale.
+
 # Findings and Discussion {#sec-findings}
 
-This section presents the final analysis of our work. For each research question, we start from the patterns observed in the exploratory data analysis (EDA) and then show how the statistical tests and models (@sec-tests) confirm or qualify them. Finally, with 3,635 accidents, even small differences become statistically significant, so our conclusions rely on the size of the effects and not only on the p- values.
+This section presents the final analysis of our work. For each research question, we start from the patterns observed in the exploratory data analysis (EDA) and then show how the statistical tests and models (@sec-tests) confirm or qualify them. In addition, with 3,635 accidents, even small differences become statistically significant, so our conclusions rely on the size of the effects and not only on the p-values.
 
 ## Answers to Research Questions and Final Analysis
 
@@ -432,7 +431,7 @@ The frequency of accidents is consistent with the rhythm of mobility: commuting 
 
 ### RQ 1.2: Are road characteristics associated with the severity category of an accident and its type? If yes, how?
 
-In the exploratory analysis, motorways clearly stood out: 77.2% of their accidents are light and half of them are rear-end collisions (@fig-type-road). In contrast, 35.7% of the accidents on "other" roads involve a pedestrian. The chi-square test of independence confirms a link between road type and severity (χ² = 12.0, p = 0.007), but the effect is very weak (V = 0.057, @tbl-road-severity). Only motorways differ from what would be expected, with 22.8% of severe or fatal accidents (standardized residual −2.44).
+In the exploratory analysis, motorways clearly stood out: 77.2% of their accidents are light and half of them are rear-end collisions (@fig-type-road). In contrast, 35.7% of the accidents on "other" roads involve a pedestrian. The chi-square test of independence confirms a link between road type and severity (χ² = 12.0, p = 0.007), but the effect is very weak (V = 0.057). Only motorways differ from what would be expected, with 22.8% of severe or fatal accidents (standardized residual −2.44, @tbl-road-severity).
 
 This result, however, seems to come from the accidents that happen there rather than from the road itself. On motorways, only 10.3% of the accidents without a two-wheeler are severe or fatal, against 42.6% of those with a two-wheeler (@fig-road-twowheeler). In the logistic regression, for a given accident type and given road users, motorways no longer differ significantly from principal roads (OR = 0.83, 95% CI 0.53–1.30, @tbl-odds-ratios). The speed limit is not significantly related to severity either (p = 0.138, @fig-speed-severity). The road is therefore mainly linked to the type of accident, and only weakly to its severity. The role of the road is also consistent with the literature on speed, which shows that the link between speed and crashes depends on the road environment [@cameron2010]; we could not test this directly with our speed-limit variable, and this remains a limitation.
 
@@ -452,6 +451,6 @@ On the test set, the logistic regression reaches an AUC of 0.63 (recall 0.49) an
 
 ### Main Research Question: Which factors are associated with the frequency and severity of injury-related road traffic accidents in the Canton of Geneva between 2023 and 2025?
 
-Taken together, the results of the four sub-questions show that the frequency and the severity of accidents in Geneva are associated with different factors. The hour, the season and the temperature relate mainly to how many accidents happen, and the darkness and the type of road to what type they are. Severity, in contrast, varies mostly with what physically happens and with who is involved: cyclists and motorcyclists, who have no bodywork to protect them, have about twice the odds of a severe outcome.
+Taken together, the results of the four sub-questions show that the frequency and the severity of accidents in Geneva are associated with different factors. The hour, the season and the temperature relate mainly to how many accidents happen, and the darkness as well as the road type are related to the type of accident. Severity, in contrast, varies mostly with what physically happens and with who is involved: cyclists and motorcyclists, who have no bodywork to protect them, have about twice the odds of a severe outcome.
 
 These conclusions are in line with studies finding that the weather is more clearly related to the frequency of accidents than to their severity [@theofilatos2014]. Our data, however, do not allow us to test the higher accident risk in rainy conditions reported in earlier studies [@brodsky1988]. Because our weather values are averages over several days, our rain variable indicates that rain was possible in that time slot rather than that it was raining at the time of the accident, which dilutes short rainy episodes [@eisenberg2004]. For prevention, our results therefore point to two-wheel users, commuting hours and night-time self-accidents as priority targets, rather than weather conditions.
