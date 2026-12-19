@@ -464,7 +464,7 @@ in_city = accidents_meteo[(accidents_meteo["E"].between(2496000, 2504000)) & (ac
 print(len(in_city), round(len(in_city) / len(accidents_meteo) * 100, 1), "%")
 ```
 
-73.7% of the accidents (2,680 accidents) are located in the 8 km × 8 km area around the city center of Geneva shown in @fig-speed-map. The accidents follow the main roads. Most of them are on roads limited to 50 km/h (in blue-gray), which form the main axes of the city, and on some faster roads (60-80 km/h, in purple) at the edge of the area. The residential streets limited to 30 km/h (in green) are very numerous but have only few accidents. If we use the length of the zones of the SITG layer as a rough measure of the road network, roads limited to 30 km/h or less represent about 34% of the network but only 11.2% of the accidents, whereas roads limited to 40-50 km/h represent about 44% of the network and 71.4% of the accidents (@tbl-speed-network). The main axes also have much more traffic, which we do not observe, so this does not mean that these roads are more dangerous.
+73.7% of the accidents (2,680 accidents) are located in the 8 km × 8 km area around the city center of Geneva shown in @fig-speed-map. The accidents follow the main roads. Most of them are on roads limited to 50 km/h (in blue-gray), which form the main axes of the city, and on some faster roads (60-80 km/h, in purple) at the edge of the area. The residential streets limited to 30 km/h (in green) are very numerous but have only few accidents. If we use the length of the zones of the SITG dataset as a rough measure of the road network, roads limited to 30 km/h or less represent about 34% of the network but only 11.2% of the accidents, whereas roads limited to 40-50 km/h represent about 44% of the network and 71.4% of the accidents (@tbl-speed-network). The main axes also have much more traffic, which we do not observe, so this does not mean that these roads are more dangerous.
 
 ```{python}
 #| label: tbl-speed-network
@@ -659,13 +659,13 @@ The exploration shows a clear story. Accidents happen mostly at commuting hours 
 
 | Variable | What we observe | Link with severity |
 |:---|:---|:---|
-| Two-wheeler involved | 38.2% severe or fatal with a two-wheeler, 23.4% without (bicycle: 40.3% against 31.2%) | Strong (odds ratios 1.99–2.90, Table 12) |
-| Type of accident | From 22.8% (rear-end) to 45.6% (skidding or self-accident) | Strong |
+| Two-wheeler involved | 38.2% severe or fatal with a two-wheeler, 23.4% without (bicycle: 40.3% against 31.2%) | Strong (OR = 2.14 for bicycles and 1.99 for motorcycles, @tbl-odds-ratios) |
+| Type of accident | From 22.8% (rear-end) to 45.6% (skidding or self-accident) | Strong (OR = 2.90 for skidding or self-accidents and 2.49 for head-on collisions, @tbl-odds-ratios) |
 | Road type | 22.8% on motorways, between 33.2% and 38.3% on other roads | Very weak (V = 0.057, and partly explained by the road users) |
-| Time of day | Higher at night and on weekend mornings (37.7% to 46.7%) | Moderate |
-| Speed limit | 33.7% up to 50 km/h, 37.9% at 60-80 km/h (p = 0.138) | Weak, not significant |
-| Weather (temperature, precipitation, humidity, wind, sunshine) | Very small differences between light and severe accidents (@fig-pairplot) | None visible |
-| Darkness | 35.5% in the dark, 33.6% in daylight | No detectable effect (OR = 0.95, p = 0.54) |
+| Time of day | Higher at night and on weekend mornings (37.7% to 46.7%) | Moderate (descriptive, not tested) |
+| Speed limit | 33.7% up to 50 km/h, 37.9% at 60-80 km/h (p = 0.138) | Weak, not significant (V = 0.034, p = 0.138) |
+| Weather (temperature, precipitation, humidity, wind, sunshine) | Very small differences between light and severe accidents (@fig-pairplot) | None visible (r between -0.055 and 0.035, @tbl-mannwhitney) |
+| Darkness | 35.5% in the dark, 33.6% in daylight | No detectable effect (OR = 0.95, p = 0.54, @tbl-odds-ratios) |
 
 : Variables that seem related to the severity of an accident {#tbl-summary}
 

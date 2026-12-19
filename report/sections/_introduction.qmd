@@ -13,7 +13,7 @@ We chose the Canton of Geneva because its current mobility and policy debates ca
 
 ## Background
 
-Our project combines three open datasets published by Swiss public institutions. The accident data comes from FEDRO [-@fedro2026] and contains all police-recorded road accidents with injuries in Switzerland from 2011 to 2025. Each accident is classified as an accident with light injuries, severe injuries or fatalities, and described by its type, the type of road and the road users involved. For privacy reasons, FEDRO [-@fedro2026] only publishes the year, month, weekday and hour of each accident, and not its exact date. The weather data comes from MeteoSwiss [-@meteoswiss2026](Geneva-Cointrin station) and gives hourly measurements of temperature, precipitation, humidity, wind and sunshine. Finally, the speed limits of the road network of the Canton of Geneva come from the SITG [@sitg2026].
+Our project combines three open datasets published by Swiss public institutions. The accident data comes from FEDRO [-@fedro2026] and contains all police-recorded road accidents with injuries in Switzerland from 2011 to 2025. Each accident is classified as an accident with light injuries, severe injuries or fatalities, and described by its type, the type of road and the road users involved. For privacy reasons, FEDRO [-@fedro2026] only publishes the year, month, weekday and hour of each accident, and not its exact date. We keep the years 2023 to 2025 for the three datasets, in order to cover the same period and to avoid the distortions caused by the COVID-19 pandemic. The weather data comes from MeteoSwiss [-@meteoswiss2026](Geneva-Cointrin station) and gives hourly measurements of temperature, precipitation, humidity, wind and sunshine. Finally, the speed limits of the road network of the Canton of Geneva come from the SITG [@sitg2026].
 
 These sources have their own limits, which we keep in mind throughout the report. We do not have information on traffic volume, so we cannot know whether a period has more accidents because it is more dangerous or simply because more people are on the road. The weather is measured at one station only, and, as we explain in the Data section, it is averaged over time slots. Our results should therefore be read as associations and not as causal effects.
 
@@ -53,7 +53,9 @@ Our project builds on this literature while focusing on a single canton over a r
 ## Evolution of Research Questions
 
 Since submitting our initial proposal, we have made several methodological and structural refinements to improve data granularity, align our research questions with our modeling strategy, and strengthen the societal framing of the project. The main methodological adjustment involved replacing the monthly meteorological dataset with an hourly dataset. Because the accident records specify the year, month, weekday, and hour of each collision, we computed average weather conditions for each year × month × weekday × hour slot, providing a much closer approximation of actual weather conditions at the time of each accident. 
+
 In addition, we engineered new features: a binary dark variable based on the hour of the accident and Geneva’s mid-month sunrise and sunset times, and the severity variable recoded both into an ordinal scale (1 = light, 2 = severe, 3 = fatal) for visualization and a binary target (0 = light, 1 = severe or fatal) for classification. We also added the speed limits of the road network [@sitg2026] and the geographic coordinates of the accidents.
+
 Furthermore, we refined our sub-questions for three reasons: to better reflect our predictive modeling goals, to avoid redundancy, and to keep each question testable with the data we have. The order of the last two questions also changed: the weather question, which was 1.4 in the proposal, is now 1.3, and the prediction question, initially 1.3, is now 1.4. @tbl-rq-mapping shows how each question evolved.
 
 
@@ -63,7 +65,7 @@ Furthermore, we refined our sub-questions for three reasons: to better reflect o
 | 1.2 | "Do road characteristics and accident types (e.g., minor road, principal road, motorway, rear-end collisions, etc.) influence the severity category of an accident in the Canton of Geneva? If yes, how?" | "Influence" replaced by "associated with", since we cannot prove causal effects; accident type becomes an outcome |
 | 1.3 | (initial 1.4) "Are monthly temperature and precipitation patterns associated with the monthly frequency of injury-related road traffic accidents in the Canton of Geneva? If yes, how?" | Hourly instead of monthly weather; extended to severity and type of accidents; moved from 1.4 to 1.3 |
 | 1.4 | (initial 1.3) "Can a model be developed to predict accident severity based on road conditions and accident characteristics in the Canton of Geneva? If so, which characteristics matter the most?" | Simplified; moved from 1.3 to 1.4 so that the order follows our analysis |
-| – | (initial 1.5) | Removed because it was not related to our research project |
+| – | (initial 1.5) "Is the meteorological data from 2023 to 2025 consistent, and is there indeed a seasonal pattern observed?" | Removed because it was not related to our research project |
 
 : Evolution of the sub-questions between the proposal and the final report {#tbl-rq-mapping}
 

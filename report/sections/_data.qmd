@@ -6,7 +6,7 @@ Our project combines three open datasets published by Swiss public institutions.
 
 - **Road traffic accidents with personal injury**, from the Federal Roads Office (FEDRO) [@fedro2026], obtained through the Data Catalog of the Swiss Federal Spatial Data Infrastructure. The raw file contains all police-recorded road accidents with injuries in Switzerland from 2011 to 2025: 267,761 accidents described in 36 columns, most of them repeated in German, French, Italian and English.
 - **Hourly weather measurements** from the Geneva-Cointrin (GVE) station, from the Federal Office of Meteorology and Climatology [@meteoswiss2026]. The raw file covers data from 2020 to 2025: 52,608 hourly observations and 36 weather variables. As the canton is small in area, we consider that the measurements of this station give a reasonable approximation of the weather across the canton.
-- **Speed limits** on the road network of the Canton of Geneva ("Limitations de vitesse"), published by the Department of Health and Mobility (Office cantonal des transports) on the Geneva territorial information system [@sitg2026]. The layer is a shapefile of 13,424 zones covering the roads of the canton, each with its speed limit (from 0 to 80 km/h). It is updated daily; the data were extracted from the SITG geodatabase on the evening of Friday 20 November 2026 and packaged in a download file created on 22 November 2026.
+- **Speed limits** on the road network of the Canton of Geneva ("Limitations de vitesse"), published by the Department of Health and Mobility (Office cantonal des transports) on the Geneva territorial information system [@sitg2026]. The dataset is a shapefile of 13,424 zones covering the roads of the canton, each with its speed limit (from 0 to 80 km/h). It is updated daily; the data were extracted from the SITG geodatabase on the evening of Friday 20 November 2026 and packaged in a download file created on 22 November 2026.
 
 ## Data Source Documentation
 
@@ -24,7 +24,7 @@ As required by the terms of use of the SITG, the source of the speed limits is: 
 
 ## Description
 
-Each of the three raw sources describes a different aspect of the accidents. The raw accident file contains, for each accident, technical codes (for example "at2" for the accident type or "as2" for the severity category) and their translation in four languages. From it, we keep the type and the severity of the accident, whether a pedestrian, a bicycle or a motorcycle was involved, the type of road, the location (Swiss coordinates), the canton, and the year, month, weekday and hour of the accident. The raw weather file contains 36 variables measured every hour, from which we keep five: temperature, precipitation, humidity, wind speed and sunshine duration. The speed-limit layer contains the speed limit (in km/h), the type of limitation and the geometry of each zone, and we keep the speed limit of the nearest road.
+Each of the three raw sources describes a different aspect of the accidents. The raw accident file contains, for each accident, technical codes (for example "at2" for the accident type or "as2" for the severity category) and their translation in four languages. From it, we keep the type and the severity of the accident, whether a pedestrian, a bicycle or a motorcycle was involved, the type of road, the location (Swiss coordinates), the canton, and the year, month, weekday and hour of the accident. The raw weather file contains 36 variables measured every hour, from which we keep five: temperature, precipitation, humidity, wind speed and sunshine duration. The speed-limit dataset contains the speed limit (in km/h), the type of limitation and the geometry of each zone, and we keep the speed limit of the nearest road.
 
 @tbl-variables describes the variables of our final dataset.
 
@@ -62,7 +62,7 @@ The weather variables are averages of several days, as explained in @sec-wrangli
 
 ## Loading Data
 
-The three sources do not have the same format, so each of them had to be loaded in a specific way. The accident file has an extra title line above the column names, which we skipped when reading it (the file has 267,761 rows and 36 columns). The weather file uses semicolons as separators (52,608 rows and 36 columns) and its timestamp is written as day.month.year hour:minute, so we converted it to a date format by specifying this pattern. The speed-limit layer was read as a geographic file (13,424 rows) and not as a table. The raw files are stored in the folder `data/raw` and are never modified; the accident file is compressed (`.csv.gz`) because of its size, and pandas reads it directly.
+The three sources do not have the same format, so each of them had to be loaded in a specific way. The accident file has an extra title line above the column names, which we skipped when reading it (the file has 267,761 rows and 36 columns). The weather file uses semicolons as separators (52,608 rows and 36 columns) and its timestamp is written as day.month.year hour:minute, so we converted it to a date format by specifying this pattern. The speed-limit dataset was read as a geographic file (13,424 rows) and not as a table. The raw files are stored in the folder `data/raw` and are never modified; the accident file is compressed (`.csv.gz`) because of its size, and pandas reads it directly.
 
 ```{python}
 #| label: load-accidents
@@ -316,7 +316,7 @@ accidents_meteo = accidents_meteo.rename(columns={"AccidentTypeGrouped": "Accide
 print(accidents_meteo["RoadType"].value_counts().to_dict())
 ```
 
-Finally, in order to create **geographic maps** that show where each accident happened, the LV95 coordinates of the raw accident dataset (FEDRO) were converted to latitude and longitude with the approximate formulas of the Swiss Federal Office of Topography [@swisstopo2016], the Swiss Federal Office of Topography, so that the accidents could be shown on interactive maps. Each accident was then matched to the nearest zone of the SITG speed-limit layer within 20 m, which gave the "SpeedLimit" variable.
+Finally, in order to create **geographic maps** that show where each accident happened, the LV95 coordinates of the raw accident dataset (FEDRO) were converted to latitude and longitude with the approximate formulas of the Swiss Federal Office of Topography [@swisstopo2016], the Swiss Federal Office of Topography, so that the accidents could be shown on interactive maps. Each accident was then matched to the nearest zone of the SITG speed-limit dataset within 20 m, which gave the "SpeedLimit" variable.
 
 ```{python}
 #| label: coordinates
@@ -343,7 +343,7 @@ acc = gpd.GeoDataFrame(accidents_meteo,
 acc = gpd.sjoin_nearest(acc, speed[["VITESSE", "geometry"]], how="left", max_distance=20)
 acc = acc[~acc.index.duplicated()]
 
-# Motorways are federal roads: they are not in the cantonal layer, so they have no speed limit
+# Motorways are federal roads: they are not in the cantonal dataset, so they have no speed limit
 acc.loc[acc["RoadType"] == "Motorway", "VITESSE"] = np.nan
 
 # Back to a normal table, with a clear name
@@ -387,16 +387,39 @@ n_other_no_speed = n_no_speed - n_motorway
 
 The "Accident ID" variable helped us determine whether there were any duplicates: all the IDs are unique, so no accident is counted twice. The variable was then removed.
 
-For the speed limits, `{python} n_no_speed` accidents (`{python} f"{100 * n_no_speed / len(accidents_meteo):.1f}"`%) have no value. Motorways are federal roads and are not covered by the cantonal layer, so the `{python} n_motorway` motorway accidents have no speed limit. The `{python} n_other_no_speed` other accidents (`{python} f"{100 * n_other_no_speed / len(accidents_meteo):.1f}"`%) had no zone of the layer within 20 m. These accidents remain in the dataset and are only excluded from the speed-limit analysis.
+For the speed limits, `{python} n_no_speed` accidents (`{python} f"{100 * n_no_speed / len(accidents_meteo):.1f}"`%) have no value. Motorways are federal roads and are not covered by the cantonal dataset, so the `{python} n_motorway` motorway accidents have no speed limit. The `{python} n_other_no_speed` other accidents (`{python} f"{100 * n_other_no_speed / len(accidents_meteo):.1f}"`%) had no zone of the dataset within 20 m. These accidents remain in the dataset and are only excluded from the speed-limit analysis.
 
 ### Listing Anomalies and Outliers
 
 The first challenge that we encountered was the lack of information about the exact date of the accident: for privacy reasons, FEDRO only publishes the year, the month, the weekday and the time slot of each accident. To be as precise as possible, we decided not to link the two datasets at a monthly level only, but to match each accident to the average weather of its **year × month × weekday × hour slot**. Each weather value is therefore an average over the 4 to 5 matching days of the month, and not the weather at the exact moment of the accident. In addition, the timestamps of the weather file are given in universal time (UTC) and mark the end of each hourly interval [@meteoswissdocs2026], so we converted them to Swiss local time and shifted them back by one hour, so that the weather hour matches the local hour of the accidents.
 
-A consequence is that the weather is attached to a time slot and not to an individual accident, so accidents that fall in the same slot receive exactly the same weather values. In our final dataset, the 3,635 accidents are spread over 2,436 distinct slots, and 825 of these slots contain more than one accident (56% of all accidents). The weather observations are therefore not fully independent, which makes the p-values of the weather tests (@sec-tests) somewhat too optimistic: we interpret them with caution and rely mainly on the size of the effects. This matters especially for **rain**. An accident is labeled "Rain" when the average precipitation of its slot is above 0 mm, that is, when rain was recorded in that hour on at least one of the 4 to 5 matching days. This is why 35.6% of the accidents are labeled "Rain", whereas only about 11% of all hours of 2023-2025 are rainy in Geneva. "Rain" therefore means "rain possible at this time of the year and of the day" and not "rain at the moment of the accident", so the tests on rain are only indicative.
+A consequence of the first challenge is that the weather is attached to a time slot and not to an individual accident, so accidents that fall in the same slot receive exactly the same weather values. In our final dataset, the 3,635 accidents are spread over 2,436 distinct slots, and 825 of these slots contain more than one accident (56% of all accidents). The weather observations are therefore not fully independent, which makes the p-values of the weather tests (@sec-tests) somewhat too optimistic: we interpret them with caution and rely mainly on the size of the effects. This matters especially for **rain**. An accident is labeled "Rain" when the average precipitation of its slot is above 0 mm, that is, when rain was recorded in that hour on at least one of the 4 to 5 matching days. This is why 35.6% of the accidents are labeled "Rain", whereas only about 11% of all hours of 2023-2025 are rainy in Geneva. "Rain" therefore means "rain possible at this time of the year and of the day" and not "rain at the moment of the accident", so the tests on rain are only indicative.
 
-The same limit affected our **day and night variable**. Our first definition classified as night every hour without any sunshine, but this rule also classified cloudy daytime hours as night (179 accidents). We therefore replaced it with the dark variable based on sunrise and sunset times, and kept the sunshine duration as a separate weather variable. As we used mid-month times, accidents occurring in the hour around sunrise or sunset may occasionally be misclassified.
+The same limit affected our **day and night variable**. Our first definition classified as night every hour without any sunshine, but this rule also classified cloudy daytime hours as night (80 accidents). We therefore replaced it with the dark variable based on sunrise and sunset times, and kept the sunshine duration as a separate weather variable. As we used mid-month times, accidents occurring in the hour around sunrise or sunset may occasionally be misclassified.
 
-We also checked the categories and the rows of the accident table. Two **rare categories** were not well represented: expressways and accidents involving animals had only 4 and 3 accidents. With so few cases, statistical tests are most of the time not valid and percentages are unreliable, so these categories were merged with similar ones, as explained above. Lastly, 79 accidents share all their characteristics with another one when the location is ignored. As all the accident IDs are unique and their coordinates differ, we concluded that these are different accidents with the same characteristics, so it is relevant to keep them.
+In addition, we also checked the categories and the rows of the accident table. Two **rare categories** were not well represented: expressways and accidents involving animals had only 4 and 3 accidents. With so few cases, statistical tests are most of the time not valid and percentages are unreliable, so these categories were merged with similar ones, as explained above. Moreover, 79 accidents share all their characteristics with another one when the location is ignored. As all the accident IDs are unique and their coordinates differ, we concluded that these are different accidents with the same characteristics, so it is relevant to keep them.
 
 Finally, the weather variables have no **outliers** in the sense of impossible values (@tbl-weather-summary). The maximum precipitation (7.1 mm) is rare but possible, so we kept it.
+
+```{python}
+#| label: anomaly-checks
+#| output: false
+# Numbers quoted in the paragraphs above
+slots = accidents_meteo.groupby(["Year", "Month", "WeekDay", "Hour"]).size()
+shared = slots[slots > 1]
+print("Accidents:", len(accidents_meteo))
+print("Distinct time slots:", len(slots))
+print("Slots with more than one accident:", len(shared))
+print("Accidents in these slots:", shared.sum(), f"({shared.sum() / len(accidents_meteo):.1%})")
+print(f'Accidents labeled "Rain" (average precipitation > 0): {(accidents_meteo["precipitation"] > 0).mean():.1%}')
+print("Daylight accidents with no sunshine in their slot:", ((accidents_meteo["sunshine"] == 0) & (accidents_meteo["dark"] == 0)).sum())
+same = ["SeverityCategory", "Pedestrian", "Bicycle", "Motorcycle", "Year", "Month", "WeekDay", "Hour", "RoadType", "AccidentType"]
+print("Accidents sharing all characteristics with another one (location ignored):", accidents_meteo.duplicated(subset=same, keep=False).sum())
+
+# Share of rainy hours in 2023-2025 (hourly MeteoSwiss file, converted to Swiss local time as in the Data section)
+hours = pd.read_csv(project_root / "data" / "raw" / "MeteoSwiss_data_Hourly.csv", sep=";")
+time = pd.to_datetime(hours["reference_timestamp"], format="%d.%m.%Y %H:%M").dt.tz_localize("UTC").dt.tz_convert("Europe/Zurich") - pd.Timedelta(hours=1)
+hours = hours[(time.dt.year >= 2023) & (time.dt.year <= 2025)]
+print("Hourly observations 2023-2025:", len(hours))
+print(f'Share of hours with rain: {(hours["rre150h0"] > 0).mean():.1%}')
+```
