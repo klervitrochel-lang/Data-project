@@ -3,6 +3,7 @@
 ```{python}
 #| label: eda-setup
 
+# Libraries for the figures and the statistical tests
 import matplotlib.pyplot as plt
 import seaborn as sns
 import plotly.express as px
@@ -76,12 +77,18 @@ Most accidents happened on principal roads (1,968) and minor roads (1,394), whil
 ```{python}
 #| label: fig-types
 #| fig-cap: "Number of accidents by type of accident"
+# Accident types, from the most frequent to the least frequent
 order = accidents_meteo["AccidentType"].value_counts().index
 
+# Horizontal bars: one bar per accident type
 plt.figure(figsize=(10, 6))
 ax = sns.countplot(y=accidents_meteo["AccidentType"], order=order, color="tab:blue")
-ax.bar_label(ax.containers[0], fontsize=9, padding=3)   # numbers on the bars
+
+# Numbers on the bars, with some extra space on the right so that they are not cut
+ax.bar_label(ax.containers[0], fontsize=9, padding=3)
 ax.margins(x=0.1)
+
+# Title and axis labels
 plt.title("Number of accidents by type of accident")
 plt.xlabel("Number of accidents")
 plt.ylabel("")
@@ -96,15 +103,19 @@ As @fig-types shows, the most frequent type is the skidding or self-accident (1,
 ```{python}
 #| label: fig-severity
 #| fig-cap: "Number of accidents by severity (2023-2025)"
+# Two bars: light accidents (0) and severe or fatal accidents (1)
 plt.figure(figsize=(8, 5))
 ax = sns.countplot(data=accidents_meteo, x="SevereOrFatal", color="tab:blue")
-ax.bar_label(ax.containers[0], fontsize=11, padding=3)   # numbers on top of the bars
+
+# Numbers on top of the bars, with some extra space above so that they are not cut
+ax.bar_label(ax.containers[0], fontsize=11, padding=3)
 ax.margins(y=0.1)
+
+# Readable labels instead of 0 and 1, then title and axis labels
 plt.xticks([0, 1], ["Light", "Severe or fatal"])
 plt.title("Number of accidents by severity (2023-2025)")
 plt.xlabel("Severity")
 plt.ylabel("Number of accidents")
-plt.show()
 ```
 
 In @fig-severity, two thirds of the accidents are light (2,394, 65.9%) and one third are severe or fatal (1,241, 34.1%). Among these 1,241 accidents, only 34 are fatal, which is why we grouped them with the severe ones. This also tells us that the two classes are not balanced: a model that always predicts a light accident would already be right in 65.9% of the cases, which is the baseline for our classification model (see @sec-tests).
@@ -117,16 +128,23 @@ In @fig-severity, two thirds of the accidents are light (2,394, 65.9%) and one t
 #| label: tbl-weather-summary
 #| tbl-cap: "Summary statistics of the weather variables (3,635 accidents)"
 
-weather_vars = {"temperature": "Temperature (°C)", "precipitation": "Precipitation (mm)",
-                "humidity": "Humidity (%)", "wind_speed": "Wind speed (km/h)",
-                "sunshine": "Sunshine (minutes per hour)"}
-stats = accidents_meteo[list(weather_vars)].agg(["mean", "median", "std", "min", "max"]).T.round(2)
-weather_report = pd.DataFrame({"Variable": list(weather_vars.values()),
-                               "Mean": [f"{v:.2f}" for v in stats["mean"]],
-                               "Median": [f"{v:.2f}" for v in stats["median"]],
-                               "Std. dev.": [f"{v:.2f}" for v in stats["std"]],
-                               "Min": [f"{v:.2f}" for v in stats["min"]],
-                               "Max": [f"{v:.2f}" for v in stats["max"]]})
+# Weather variables, with the names shown in the table
+weather_labels = {"temperature": "Temperature (°C)", "precipitation": "Precipitation (mm)",
+                  "humidity": "Humidity (%)", "wind_speed": "Wind speed (km/h)",
+                  "sunshine": "Sunshine (minutes per hour)"}
+
+# Mean, median, standard deviation, minimum and maximum of each variable (one row per variable)
+stats = accidents_meteo[list(weather_labels)].agg(["mean", "median", "std", "min", "max"]).T.round(2)
+
+# Table with two decimals for every number
+weather_report = pd.DataFrame({
+    "Variable": list(weather_labels.values()),
+    "Mean": [f"{v:.2f}" for v in stats["mean"]],
+    "Median": [f"{v:.2f}" for v in stats["median"]],
+    "Std. dev.": [f"{v:.2f}" for v in stats["std"]],
+    "Min": [f"{v:.2f}" for v in stats["min"]],
+    "Max": [f"{v:.2f}" for v in stats["max"]],
+})
 display(Markdown(md_table(weather_report)))
 ```
 
@@ -198,14 +216,24 @@ We then look at the severity during the day. @fig-severity-time compares the sha
 ```{python}
 #| label: fig-severity-time
 #| fig-cap: "Share of severe or fatal accidents by time of day"
+# Bars: share of severe or fatal accidents (%) for each moment of the day, weekdays and weekends side by side
 plt.figure(figsize=(10, 4))
-ax = sns.barplot(data=accidents_meteo, x="TimeOfDay", y="SeverePct", hue="DayType", palette=day_colors, errorbar=None)
+ax = sns.barplot(data=accidents_meteo, x="TimeOfDay", y="SeverePct", hue="DayType",
+                 palette=day_colors, errorbar=None)
+
+# Dashed line: average share of severe or fatal accidents (all accidents)
 plt.axhline(average, color="grey", linestyle="--", label="Average")
+
+# Values on the bars
 for c in ax.containers:
-    ax.bar_label(c, fmt="%.1f", fontsize=9, padding=2)   # values on the bars
+    ax.bar_label(c, fmt="%.1f", fontsize=9, padding=2)
+
+# Title and axis labels
 plt.title("Share of severe or fatal accidents by time of day")
 plt.xlabel("")
 plt.ylabel("% severe or fatal")
+
+# Legend outside of the plot (bottom right), so that it does not hide the bars
 plt.legend(title="", loc="lower left", bbox_to_anchor=(1.01, 0))
 plt.show()
 ```
@@ -218,15 +246,20 @@ We also wanted to know if the seasonal pattern is the same for light and for sev
 #| label: fig-monthly
 #| fig-cap: "Monthly evolution of light and severe or fatal accidents (2023-2025)"
 # Number of accidents per month, by severity group (0 = light, 1 = severe or fatal)
-monthly = (accidents_meteo.groupby(["Year", "Month", "SevereOrFatal"]).size()
-           .unstack("SevereOrFatal")
-           .rename(columns={0: "Light", 1: "Severe or fatal"})
+monthly = (accidents_meteo.groupby(["Year", "Month", "SevereOrFatal"]).size()   # count per month and group
+           .unstack("SevereOrFatal")                                          # one column per group
+           .rename(columns={0: "Light", 1: "Severe or fatal"})                # readable names
            .reset_index())
+
+# One date per month (first day of the month) for the x axis
 monthly["Date"] = pd.to_datetime(monthly[["Year", "Month"]].assign(day=1))
 
+# One line per severity group
 plt.figure(figsize=(12, 4))
 sns.lineplot(data=monthly, x="Date", y="Light", marker="o", label="Light", color="lightblue")
 sns.lineplot(data=monthly, x="Date", y="Severe or fatal", marker="o", label="Severe or fatal", color="tab:blue")
+
+# Title and axis labels (the y axis starts at 0)
 plt.title("Monthly evolution of light and severe or fatal accidents (2023-2025)")
 plt.xlabel("")
 plt.ylabel("Number of accidents")
@@ -248,16 +281,25 @@ The number of severe or fatal accidents is lower than the number of light accide
 ```{python}
 #| label: fig-users-month
 #| fig-cap: "Share of accidents involving each type of road user, by month"
+# % of the accidents of each month that involve a bicycle, a motorcycle or a pedestrian
+# (the mean of a True/False column is the share of True)
 users_month = accidents_meteo.groupby("Month")[["Bicycle", "Motorcycle", "Pedestrian"]].mean() * 100
+
+# Long format (one row per month and road user), which is what seaborn needs
 users_month = users_month.reset_index().melt(id_vars="Month", var_name="User", value_name="Share")
 
+# One line per type of road user
 plt.figure(figsize=(10, 4))
 sns.lineplot(data=users_month, x="Month", y="Share", hue="User", marker="o",
              palette={"Bicycle": "tab:blue", "Motorcycle": "lightblue", "Pedestrian": "navy"})
+
+# Title and axis labels (one tick per month)
 plt.xticks(range(1, 13))
 plt.title("Share of accidents involving each type of road user, by month")
 plt.xlabel("Month")
 plt.ylabel("% of accidents of the month")
+
+# Legend outside of the plot (bottom right), so that it does not hide the lines
 plt.legend(title="", loc="lower left", bbox_to_anchor=(1.01, 0))
 plt.tight_layout()
 plt.show()
@@ -273,14 +315,19 @@ After the time, we look at the place. We first map the location of each accident
 ```{python}
 #| label: fig-map
 #| fig-cap: "Injury-related road accidents in the Canton of Geneva (2023-2025)"
-map_data = accidents_meteo.sort_values("SevereOrFatal")   # light first, severe on top
+# Light accidents first, severe or fatal ones last, so that the red points are drawn on top
+map_data = accidents_meteo.sort_values("SevereOrFatal")
 
+# One point per accident, colored by severity
+# (hover_data: the details shown when the mouse is over a point; lat and lon are hidden)
 fig = px.scatter_map(map_data, lat="lat", lon="lon", color="Severity",
                      color_discrete_map={"Light": "#74a9e0", "Severe or fatal": "red"},
                      hover_data={"AccidentType": True, "RoadType": True, "SpeedLimit": True,
                                  "Year": True, "Hour": True, "lat": False, "lon": False},
                      zoom=10.5, height=600, opacity=0.7,
                      title="Injury-related road accidents in the Canton of Geneva (2023-2025)")
+
+# Size of the points, map background, and no title on the legend
 fig.update_traces(marker=dict(size=7))
 fig.update_layout(map_style="carto-positron", legend_title_text="")
 fig.show()
@@ -291,12 +338,21 @@ The accidents are not spread evenly: they follow the road network and are concen
 ```{python}
 #| label: fig-road-severity
 #| fig-cap: "Severity of accidents by road type (% of each road type)"
-# % of each severity within each road type (each row = 100%). normalize="index" lets us compare road types with very different numbers of accidents
-road_severity = pd.crosstab(accidents_meteo["RoadType"], accidents_meteo["SeverityCategory"], normalize="index") * 100
-road_severity = road_severity[["Accident with light injuries", "Accident with severe injuries", "Accident with fatalities"]]
+# % of each severity within each road type (each row = 100%)
+# normalize="index" lets us compare road types with very different numbers of accidents
+road_severity = pd.crosstab(accidents_meteo["RoadType"], accidents_meteo["SeverityCategory"],
+                            normalize="index") * 100
 
+# Columns in the order light, severe, fatal
+road_severity = road_severity[["Accident with light injuries",
+                               "Accident with severe injuries",
+                               "Accident with fatalities"]]
+
+# Heatmap with the percentages written in the cells
 plt.figure(figsize=(9, 4))
 sns.heatmap(road_severity, annot=True, fmt=".1f", cmap="Blues")
+
+# Title, no axis labels, and labels turned so that they are readable
 plt.title("Severity of accidents by road type (% of each road type)")
 plt.xlabel("")
 plt.ylabel("")
@@ -312,11 +368,18 @@ To understand why motorway accidents are less often severe, we first look at the
 ```{python}
 #| label: fig-type-road
 #| fig-cap: "Type of accident on each road type"
-type_by_road = pd.crosstab(accidents_meteo["AccidentType"], accidents_meteo["RoadType"], normalize="columns") * 100
+# % of each accident type within each road type (each column = 100%)
+type_by_road = pd.crosstab(accidents_meteo["AccidentType"], accidents_meteo["RoadType"],
+                           normalize="columns") * 100
+
+# Columns in a logical order
 type_by_road = type_by_road[["Motorway", "Principal road", "Minor road", "Other"]]
 
+# Heatmap with the percentages written in the cells
 plt.figure(figsize=(9, 6))
 sns.heatmap(type_by_road, annot=True, fmt=".1f", cmap="Blues", cbar_kws={"label": "% of accidents"})
+
+# Title and no axis labels
 plt.title("Type of accident on each road type")
 plt.xlabel("")
 plt.ylabel("")
@@ -328,18 +391,29 @@ Half of the motorway accidents are rear-end collisions (50.0%) and a third are s
 ```{python}
 #| label: fig-road-twowheeler
 #| fig-cap: "Share of severe or fatal accidents by road type, with and without two-wheelers"
+# Order of the road types on the x axis
 road_order = ["Motorway", "Minor road", "Principal road", "Other"]
 
+# Bars: share of severe or fatal accidents (%) for each road type,
+# with and without a two-wheeler involved (two bars per road type)
 plt.figure(figsize=(10, 4))
 ax = sns.barplot(data=accidents_meteo, x="RoadType", y="SeverePct", hue="TwoWheeler", order=road_order,
                  hue_order=["No two-wheeler", "Two-wheeler involved"], errorbar=None,
                  palette={"No two-wheeler": "lightblue", "Two-wheeler involved": "tab:blue"})
+
+# Dashed line: average share of severe or fatal accidents (all accidents)
 plt.axhline(average, color="grey", linestyle="--", label="Average")
+
+# Values on the bars
 for c in ax.containers:
-    ax.bar_label(c, fmt="%.1f", fontsize=9, padding=2)   # values on the bars
+    ax.bar_label(c, fmt="%.1f", fontsize=9, padding=2)
+
+# Title and axis labels
 plt.title("Share of severe or fatal accidents by road type, with and without two-wheelers")
 plt.xlabel("")
 plt.ylabel("% severe or fatal")
+
+# Legend outside of the plot (bottom right), so that it does not hide the bars
 plt.legend(title="", loc="lower left", bbox_to_anchor=(1.01, 0))
 plt.tight_layout()
 plt.show()
@@ -360,16 +434,25 @@ The type of accident and the road users therefore seem important, so we look at 
 ```{python}
 #| label: fig-type-severity
 #| fig-cap: "Share of severe or fatal accidents by type of accident"
+# For each accident type: number of accidents and % severe or fatal, most severe type first
 type_table = accidents_meteo.groupby("AccidentType").agg(
     accidents=("SeverePct", "count"),
     pct_severe_or_fatal=("SeverePct", "mean"),
 ).sort_values("pct_severe_or_fatal", ascending=False).round(1)
 
+# Horizontal bars: share of severe or fatal accidents (%) for each type, in the order of the table above
 plt.figure(figsize=(10, 5))
-ax = sns.barplot(data=accidents_meteo, x="SeverePct", y="AccidentType", order=type_table.index, color="tab:blue", errorbar=None)
+ax = sns.barplot(data=accidents_meteo, x="SeverePct", y="AccidentType", order=type_table.index,
+                 color="tab:blue", errorbar=None)
+
+# Dashed line: average share of severe or fatal accidents (all accidents)
 plt.axvline(average, color="grey", linestyle="--", label="Average")
-ax.bar_label(ax.containers[0], fmt="%.1f", fontsize=9, padding=3)   # values on the bars
+
+# Values on the bars, with some extra space on the right so that they are not cut
+ax.bar_label(ax.containers[0], fmt="%.1f", fontsize=9, padding=3)
 ax.margins(x=0.1)
+
+# Title and axis labels
 plt.title("Share of severe or fatal accidents by type of accident")
 plt.xlabel("% of accidents that are severe or fatal")
 plt.ylabel("")
@@ -392,22 +475,32 @@ print(skid.groupby("TwoWheeler")["SeverePct"].mean().round(1))
 ```{python}
 #| label: fig-actors
 #| fig-cap: "Share of severe or fatal accidents depending on who is involved"
-# One row per accident and per actor: the 3 True/False columns become "Actor" and "Involved" (wide to long format)
+# Wide to long format: one row per accident and per actor
+# (the 3 True/False columns become the columns "Actor" and "Involved")
 actors = accidents_meteo.melt(id_vars=["SeverePct"],
                               value_vars=["Pedestrian", "Bicycle", "Motorcycle"],
                               var_name="Actor", value_name="Involved")
 actors["Involved"] = actors["Involved"].map({True: "Involved", False: "Not involved"})
 
+# Bars: share of severe or fatal accidents (%) for each actor, when involved or not
 plt.figure(figsize=(8, 4))
 ax = sns.barplot(data=actors, x="Actor", y="SeverePct", hue="Involved",
                  hue_order=["Not involved", "Involved"], errorbar=None,
                  palette={"Not involved": "lightblue", "Involved": "tab:blue"})
+
+# Dashed line: average share of severe or fatal accidents (all accidents)
 plt.axhline(average, color="grey", linestyle="--", label="Average")
+
+# Values on the bars
 for c in ax.containers:
-    ax.bar_label(c, fmt="%.1f", fontsize=9, padding=2)   # values on the bars
+    ax.bar_label(c, fmt="%.1f", fontsize=9, padding=2)
+
+# Title and axis labels
 plt.title("Share of severe or fatal accidents depending on who is involved")
 plt.xlabel("")
 plt.ylabel("% severe or fatal")
+
+# Legend outside of the plot (bottom right), so that it does not hide the bars
 plt.legend(title="", loc="lower left", bbox_to_anchor=(1.01, 0))
 plt.tight_layout()
 plt.show()
@@ -427,24 +520,34 @@ We finally look at another characteristic of the road, the speed limit. @fig-spe
 ```{python}
 #| label: fig-speed-map
 #| fig-cap: "Accidents and speed limits, city of Geneva (2023-2025)"
-acc_geo = gpd.GeoDataFrame(accidents_meteo,
-                       geometry=gpd.points_from_xy(accidents_meteo["E"], accidents_meteo["N"]),
-                       crs="EPSG:2056")
+# Accidents as points on the map (EPSG:2056 = Swiss coordinates LV95)
+accident_points = gpd.points_from_xy(accidents_meteo["E"], accidents_meteo["N"])
+acc_geo = gpd.GeoDataFrame(accidents_meteo, geometry=accident_points, crs="EPSG:2056")
+light_accidents = acc_geo[acc_geo["SevereOrFatal"] == 0]
+severe_accidents = acc_geo[acc_geo["SevereOrFatal"] == 1]
 
 fig, ax = plt.subplots(figsize=(10, 10))
+
+# Roads colored by speed limit
 speed.plot(ax=ax, column="VITESSE", categorical=True, cmap="viridis_r",
            linewidth=0.7, legend=True, legend_kwds={"title": "Speed limit (km/h)"})
-acc_geo[acc_geo["SevereOrFatal"] == 0].plot(ax=ax, color="white", markersize=12, alpha=0.9,
-                                    edgecolor="black", linewidth=0.5, label="Light")
-acc_geo[acc_geo["SevereOrFatal"] == 1].plot(ax=ax, color="red", markersize=20, alpha=1,
-                                    edgecolor="black", linewidth=0.6, label="Severe or fatal")
-ax.set_xlim(2496000, 2504000); ax.set_ylim(1114000, 1122000)   # city center zoom
+
+# Accidents on top of the roads: light in white, severe or fatal in red
+light_accidents.plot(ax=ax, color="white", markersize=12, alpha=0.9,
+                     edgecolor="black", linewidth=0.5, label="Light")
+severe_accidents.plot(ax=ax, color="red", markersize=20, alpha=1,
+                      edgecolor="black", linewidth=0.6, label="Severe or fatal")
+
+# Zoom on the city center (8 km x 8 km, in meters), without axes
+ax.set_xlim(2496000, 2504000)
+ax.set_ylim(1114000, 1122000)
 ax.set_axis_off()
 ax.set_title("Accidents and speed limits, city of Geneva (2023-2025)")
+
+# Two legends: we keep the first one (speed limits), then add a second one for the accidents
 speed_legend = ax.get_legend()
 ax.add_artist(speed_legend)
 
-# second legend for the accidents
 accident_handles = [
     Line2D([0], [0], marker="o", color="w", markerfacecolor="white", markeredgecolor="black",
            markersize=7, label="Light"),
@@ -469,17 +572,22 @@ print(len(in_city), round(len(in_city) / len(accidents_meteo) * 100, 1), "%")
 ```{python}
 #| label: tbl-speed-network
 #| tbl-cap: "Share of the road network and share of the accidents, by speed limit"
-# Share of the road network (length of the zones) and share of the accidents, by speed band
+# Speed bands (km/h): up to 30, 40 to 50, 60 to 80
 bands = [-1, 30, 50, 80]
 labels = ["≤ 30", "40–50", "60–80"]
 
+# Share of the road network: total length of the zones of each band / total length of all zones
 network = pd.cut(speed["VITESSE"], bins=bands, labels=labels)
-network_share = (speed.groupby(network, observed=True)["SHAPE_LEN"].sum() / speed["SHAPE_LEN"].sum() * 100).round(1)
+length_by_band = speed.groupby(network, observed=True)["SHAPE_LEN"].sum()
+network_share = (length_by_band / speed["SHAPE_LEN"].sum() * 100).round(1)
 
+# Share of the accidents in each band (accidents without a speed limit are left out)
 acc_band = pd.cut(accidents_meteo["SpeedLimit"], bins=bands, labels=labels).dropna()
 accident_share = (acc_band.value_counts(normalize=True) * 100).round(1)
 
-table_speed = pd.DataFrame({"Share of network length (%)": network_share, "Share of accidents (%)": accident_share})
+# Table with one row per band
+table_speed = pd.DataFrame({"Share of network length (%)": network_share,
+                            "Share of accidents (%)": accident_share})
 table_speed.index.name = "Speed limit (km/h)"
 display(Markdown(md_table(table_speed, index=True)))
 ```
@@ -489,14 +597,24 @@ Since accidents happen on roads with different speed limits, we test whether the
 ```{python}
 #| label: fig-speed-severity
 #| fig-cap: "Share of severe or fatal accidents by speed limit"
+# Speed limit grouped in three bands
 accidents_meteo["SpeedBand"] = pd.cut(accidents_meteo["SpeedLimit"], bins=[-1, 30, 50, 80],
                                       labels=["≤ 30 (incl. pedestrian zones)", "40–50", "60–80"])
-sp = accidents_meteo.dropna(subset=["SpeedBand"])   # motorways and unmatched excluded here only
 
+# Motorways and unmatched accidents have no speed limit: they are excluded here only
+sp = accidents_meteo.dropna(subset=["SpeedBand"])
+
+# Bars: share of severe or fatal accidents (%) in each band, with a 95% confidence interval
 plt.figure(figsize=(8, 4))
 ax = sns.barplot(data=sp, x="SpeedBand", y="SeverePct", errorbar=("ci", 95), color="tab:blue")
+
+# Dashed line: average share of severe or fatal accidents (all accidents)
 plt.axhline(average, color="grey", linestyle="--", label="Average")
-ax.bar_label(ax.containers[0], fmt="%.1f", fontsize=9, padding=8)   # values on the bars
+
+# Values on the bars (extra padding so that they are above the confidence intervals)
+ax.bar_label(ax.containers[0], fmt="%.1f", fontsize=9, padding=8)
+
+# Title and axis labels
 plt.title("Share of severe or fatal accidents by speed limit")
 plt.xlabel("Speed limit (km/h)")
 plt.ylabel("% severe or fatal")
@@ -526,13 +644,20 @@ We now examine whether external conditions, such as the weather and the darkness
 ```{python}
 #| label: fig-correlation
 #| fig-cap: "Correlation between weather, darkness, hour and severity"
-corr_vars = ["temperature", "precipitation", "humidity", "wind_speed", "sunshine", "dark", "Hour", "SevereOrFatal"]
+# Correlation between each pair of variables (-1 to 1)
+corr_vars = ["temperature", "precipitation", "humidity", "wind_speed", "sunshine",
+             "dark", "Hour", "SevereOrFatal"]
 corr = accidents_meteo[corr_vars].corr()
-mask = np.triu(np.ones_like(corr, dtype=bool))   # show only the lower half
 
+# Hide the upper half of the matrix: it would repeat the lower half
+mask = np.triu(np.ones_like(corr, dtype=bool))
+
+# Heatmap with the correlations written in the cells (red = positive, blue = negative)
 plt.figure(figsize=(8, 6))
 sns.heatmap(corr, mask=mask, annot=True, fmt=".2f", cmap="coolwarm", vmin=-1, vmax=1,
             cbar_kws={"label": "Correlation"})
+
+# Title and labels turned so that they are readable
 plt.title("Correlation between weather, darkness, hour and severity")
 plt.xticks(rotation=30, ha="right")
 plt.show()
@@ -543,10 +668,17 @@ The weather variables are strongly related to each other and to the moment of th
 ```{python}
 #| label: fig-pairplot
 #| fig-cap: "Relationships between weather variables, by severity"
+# Each weather variable against the others, colored by severity
+# (corner=True: only the lower half, the upper half would repeat the same plots)
+# On the diagonal: the distribution of each variable for light and for severe or fatal accidents
 g = sns.pairplot(accidents_meteo, vars=weather_vars,
                  hue="Severity", hue_order=severity_order,
                  palette=severity_colors,
-                 plot_kws={"alpha": 0.4, "s": 10}, diag_kws={"common_norm": False}, corner=True)
+                 plot_kws={"alpha": 0.4, "s": 10},        # points: transparent and small
+                 diag_kws={"common_norm": False},         # each group is scaled on its own
+                 corner=True)
+
+# Title above the figure
 g.fig.suptitle("Relationships between weather variables, by severity", y=1.02)
 plt.show()
 ```

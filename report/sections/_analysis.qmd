@@ -37,10 +37,14 @@ def fmt_p(p):
 def chi2_independence(df, factor, outcome):
     """Chi-square test of independence between two categorical variables.
     H0: the factor and the outcome are independent. H1: they are associated."""
+    # Table of counts, then the test (2x2 tables: Yates correction by default)
     ct = pd.crosstab(df[factor], df[outcome])
-    chi2, p, dof, expected = chi2_contingency(ct)   # 2x2 tables: Yates correction by default
-    v = np.sqrt(chi2 / (ct.values.sum() * (min(ct.shape) - 1)))   # Cramér's V
-    residuals = (ct - expected) / np.sqrt(expected)               # standardized residuals
+    chi2, p, dof, expected = chi2_contingency(ct)
+
+    # Cramér's V (effect size) and standardized residuals (which cells drive the result)
+    v = np.sqrt(chi2 / (ct.values.sum() * (min(ct.shape) - 1)))
+    residuals = (ct - expected) / np.sqrt(expected)
+
     return {"ct": ct, "chi2": chi2, "p": p, "dof": dof, "v": v,
             "min_expected": expected.min(), "residuals": residuals}
 ```
@@ -55,6 +59,7 @@ The uniform distribution is rejected for all three variables (p < 0.001, @tbl-go
 #| label: tbl-gof
 #| tbl-cap: "Chi-square goodness-of-fit tests: are accidents uniformly distributed?"
 
+# Observed number of accidents in each category
 week_order = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
 obs_weekday = accidents_meteo["WeekDay"].value_counts().reindex(week_order)   # natural order of the week
 obs_month = accidents_meteo["Month"].value_counts().sort_index()
@@ -88,16 +93,19 @@ The association is significant but very weak (χ² = 12.0, 3 dof, p = 0.007, V =
 ```{python}
 #| label: tbl-road-severity
 #| tbl-cap: "Severity by road type (chi-square test of independence)"
-
+# Chi-square test: road type x severity
+# (the test is valid if every expected count is at least about 5)
 res_road = chi2_independence(accidents_meteo, "RoadType", "SevereOrFatal")
+
+# Counts: one row per road type, column 0 = light, column 1 = severe or fatal
 ct = res_road["ct"]
+accidents_per_road = ct.sum(axis=1)
 
-# Note: the test is valid if every expected count is at least about 5
-
+# Table: number of accidents, % severe or fatal and standardized residual of each road type
 road_table = pd.DataFrame({
     "Road type": ct.index,
-    "Accidents": [f"{v:,}" for v in ct.sum(axis=1).values],
-    "Severe or fatal (%)": (ct[1] / ct.sum(axis=1) * 100).round(1).values,
+    "Accidents": [f"{n:,}" for n in accidents_per_road.values],
+    "Severe or fatal (%)": (ct[1] / accidents_per_road * 100).round(1).values,
     "Standardized residual (severe or fatal)": res_road["residuals"][1].round(2).values})
 display(Markdown(md_table(road_table)))
 ```
@@ -114,20 +122,26 @@ The medians are almost identical in the two groups and no variable shows a meani
 #| label: tbl-mannwhitney
 #| tbl-cap: "Mann-Whitney U tests: weather of light versus severe or fatal accidents"
 
+# The two groups of accidents
 light = accidents_meteo[accidents_meteo["SevereOrFatal"] == 0]
 severe = accidents_meteo[accidents_meteo["SevereOrFatal"] == 1]
 
+# One test and one row of the table per weather variable
 rows = []
-for v in weather_variables:
-    u, p = mannwhitneyu(severe[v], light[v], alternative="two-sided")
-    rank_biserial = 2 * u / (len(severe) * len(light)) - 1   # effect size, 0 = no difference
-    rows.append({"Weather variable": v.replace("_", " "),
-                 "Median light": round(light[v].median(), 2),
-                 "Median severe or fatal": round(severe[v].median(), 2),
+for variable in weather_variables:
+    u, p = mannwhitneyu(severe[variable], light[variable], alternative="two-sided")
+
+    # Effect size: rank-biserial correlation (0 = no difference)
+    rank_biserial = 2 * u / (len(severe) * len(light)) - 1
+
+    rows.append({"Weather variable": variable.replace("_", " "),
+                 "Median light": round(light[variable].median(), 2),
+                 "Median severe or fatal": round(severe[variable].median(), 2),
                  "U": f"{u:,.1f}",
-                 "p-value": fmt_p(p) if p < 0.001 else f"{p:.3f}",
+                 "p-value": fmt_p(p),
                  "Rank-biserial r": f"{rank_biserial:.3f}",
                  "Significant at 5%": "Yes" if p < alpha else "No"})
+
 display(Markdown(md_table(pd.DataFrame(rows))))
 ```
 
@@ -141,11 +155,14 @@ Darkness is clearly associated with the type of accident (χ² = 100.8, 9 dof, p
 #| label: tbl-type-dark
 #| tbl-cap: "Accident type in daylight and in the dark (standardized residuals of the chi-square test)"
 
+# Chi-square tests: accident type x darkness, and accident type x rain
 res_dark = chi2_independence(accidents_meteo, "dark", "AccidentType")
 res_rain = chi2_independence(accidents_meteo, "rain", "AccidentType")
 
-
+# % of each accident type in daylight (0) and in the dark (1)
 shares = pd.crosstab(accidents_meteo["dark"], accidents_meteo["AccidentType"], normalize="index") * 100
+
+# Table with the standardized residual of the dark column, sorted from the highest to the lowest
 type_dark = pd.DataFrame({
     "Accident type": shares.columns,
     "Daylight (%)": shares.loc[0].round(1).values,
@@ -211,6 +228,7 @@ We also checked the logistic regression itself. The model as a whole is signific
 logreg = LogisticRegression(max_iter=1000, class_weight="balanced")
 logreg.fit(X_train, y_train)
 
+# Predictions on the test set, and their evaluation
 pred_log = logreg.predict(X_test)
 print("Confusion matrix (rows: actual light / severe, columns: predicted light / severe)")
 print(confusion_matrix(y_test, pred_log))
@@ -225,13 +243,15 @@ print(classification_report(y_test, pred_log, target_names=["Light", "Severe or 
 # OR > 1: higher odds of a severe or fatal accident than the reference category; OR < 1: lower odds
 # H0: odds ratio = 1 (no effect); H1: odds ratio != 1
 logit = sm.Logit(y_train, sm.add_constant(X_train.astype(float))).fit(disp=0)
+
+# Odds ratio = exp(coefficient), with its 95% confidence interval and its p-value (the constant is dropped)
 ci = np.exp(logit.conf_int())
 or_table = pd.DataFrame({"odds ratio": np.exp(logit.params),
                          "CI 2.5%": ci[0], "CI 97.5%": ci[1],
                          "p-value": logit.pvalues}).drop(index="const")
 or_table = or_table.sort_values("odds ratio", ascending=False)
 
-# Shorter names for the report
+# Shorter names for the report (the order matters: from the most specific text to the most general)
 nice_names = (or_table.index.to_series()
               .str.replace("AccidentType_Accident with ", "Type: ", regex=False)
               .str.replace("AccidentType_Accident when ", "Type: ", regex=False)
@@ -239,6 +259,8 @@ nice_names = (or_table.index.to_series()
               .str.replace("AccidentType_", "Type: ", regex=False)
               .str.replace("RoadType_", "Road: ", regex=False)
               .str.replace("dark", "Darkness", regex=False))
+
+# Table for the report, with two decimals
 or_report = pd.DataFrame({
     "Predictor": nice_names.values,
     "Odds ratio": [f"{v:.2f}" for v in or_table["odds ratio"]],
@@ -292,8 +314,9 @@ grid_rf.fit(X_train, y_train)
 
 print("Best hyperparameters:", grid_rf.best_params_)
 print("Best cross-validated F1 (severe or fatal): {:.3f}".format(grid_rf.best_score_))
-rf = grid_rf.best_estimator_
 
+# The best forest, evaluated on the test set
+rf = grid_rf.best_estimator_
 pred_rf = rf.predict(X_test)
 print("Confusion matrix (rows: actual light / severe, columns: predicted light / severe)")
 print(confusion_matrix(y_test, pred_rf))
@@ -301,7 +324,7 @@ print()
 print(classification_report(y_test, pred_rf, target_names=["Light", "Severe or fatal"]))
 ```
 
-In addition, the feature importances shows which variables the forest relies on most. The importance of a variable measures how much the trees use it to split the accidents, not in which direction it acts, so it is read together with the odds ratios. Five predictors stand out: skidding or self-accident (about 0.15), motorcycle (0.15), darkness (0.14), bicycle (0.12) and minor road (0.10); all the others are below 0.05. Skidding, motorcycle and bicycle are also among the largest odds ratios in the logistic regression (Table 12), so the two models point to the same main risk factors. Darkness and minor road are more surprising, since darkness has no detectable effect in the logistic regression (OR = 0.95, p = 0.54) and minor road only a modest one (OR = 0.82). This is probably because the importance measure favors variables that split the accidents into two balanced groups (27% of the accidents happen in the dark), even when their association with severity is weak. 
+In addition, the feature importances shows which variables the forest relies on most. The importance of a variable measures how much the trees use it to split the accidents, not in which direction it acts, so it is read together with the odds ratios. Five predictors stand out: skidding or self-accident (about 0.15), motorcycle (0.15), darkness (0.14), bicycle (0.12) and minor road (0.10); all the others are below 0.05. Skidding, motorcycle and bicycle are also among the largest odds ratios in the logistic regression (@tbl-odds-ratios), so the two models point to the same main risk factors. Darkness and minor road are more surprising, since darkness has no detectable effect in the logistic regression (OR = 0.95, p = 0.54) and minor road only a modest one (OR = 0.82). This is probably because the importance measure favors variables that split the accidents into two balanced groups (27% of the accidents happen in the dark), even when their association with severity is weak. 
 
 ```{python}
 #| label: eda-check-importance
@@ -320,18 +343,28 @@ To see whether one of the two models is clearly better, we compare their test-se
 #| label: tbl-model-comparison
 #| tbl-cap: "Test-set performance of the two models and of the baseline (severe or fatal class)"
 
+
+# Predicted probability of a severe or fatal accident on the test set
 proba_log = logreg.predict_proba(X_test)[:, 1]
 proba_rf = rf.predict_proba(X_test)[:, 1]
 
+
+def test_metrics(pred, proba):
+    """Accuracy, precision, recall, F1 (severe class) and AUC on the test set."""
+    return [accuracy_score(y_test, pred), precision_score(y_test, pred),
+            recall_score(y_test, pred), f1_score(y_test, pred),
+            roc_auc_score(y_test, proba)]
+
+
+# One column per model (the baseline never detects a severe accident:
+# no precision nor F1, a recall of 0, and an AUC of 0.5), then rows and columns are swapped
 comparison = pd.DataFrame({
     "Always 'light' (baseline)": [baseline_accuracy, np.nan, 0.0, np.nan, 0.5],
-    "Logistic regression": [accuracy_score(y_test, pred_log), precision_score(y_test, pred_log),
-                            recall_score(y_test, pred_log), f1_score(y_test, pred_log),
-                            roc_auc_score(y_test, proba_log)],
-    "Random forest": [accuracy_score(y_test, pred_rf), precision_score(y_test, pred_rf),
-                      recall_score(y_test, pred_rf), f1_score(y_test, pred_rf),
-                      roc_auc_score(y_test, proba_rf)]},
+    "Logistic regression": test_metrics(pred_log, proba_log),
+    "Random forest": test_metrics(pred_rf, proba_rf)},
     index=["Accuracy", "Precision (severe)", "Recall (severe)", "F1 (severe)", "AUC"]).T
+
+# Three decimals; missing values are shown as a dash
 comparison = comparison.apply(lambda col: col.map(lambda v: "–" if pd.isna(v) else f"{v:.3f}"))
 comparison.index.name = "Model"
 display(Markdown(md_table(comparison, index=True)))
@@ -341,13 +374,19 @@ display(Markdown(md_table(comparison, index=True)))
 #| label: fig-roc
 #| fig-cap: "ROC curves of the two models on the test set"
 
+# ROC curve of each model, and its AUC
 fpr_log, tpr_log, _ = roc_curve(y_test, proba_log)
 fpr_rf, tpr_rf, _ = roc_curve(y_test, proba_rf)
+auc_log = roc_auc_score(y_test, proba_log)
+auc_rf = roc_auc_score(y_test, proba_rf)
 
+# Curves of the two models, and the diagonal = a random guess
 plt.figure(figsize=(6, 5))
-plt.plot(fpr_log, tpr_log, label="Logistic regression (AUC = {:.3f})".format(roc_auc_score(y_test, proba_log)))
-plt.plot(fpr_rf, tpr_rf, label="Random forest (AUC = {:.3f})".format(roc_auc_score(y_test, proba_rf)))
+plt.plot(fpr_log, tpr_log, label="Logistic regression (AUC = {:.3f})".format(auc_log))
+plt.plot(fpr_rf, tpr_rf, label="Random forest (AUC = {:.3f})".format(auc_rf))
 plt.plot([0, 1], [0, 1], linestyle="--", color="grey", label="Random guess")
+
+# Axis labels and title
 plt.xlabel("False positive rate")
 plt.ylabel("True positive rate (recall of severe accidents)")
 plt.title("ROC curves on the test set")
@@ -362,16 +401,23 @@ Both models miss many severe accidents at the default threshold (recall 0.49 and
 #| label: fig-threshold
 #| fig-cap: "Precision and recall on the test set for different decision thresholds"
 
+# Thresholds tested: from 0.20 to 0.70, every 0.05
 thresholds = np.arange(0.20, 0.71, 0.05)
+
+# One panel per model, with the same y axis
 fig, axes = plt.subplots(1, 2, figsize=(11, 4), sharey=True)
 for ax, (name, proba) in zip(axes, [("Logistic regression", proba_log), ("Random forest", proba_rf)]):
+    # An accident is flagged as severe if its probability is at least the threshold
     prec = [precision_score(y_test, proba >= t, zero_division=0) for t in thresholds]
     rec = [recall_score(y_test, proba >= t) for t in thresholds]
+
     ax.plot(thresholds, rec, marker="o", label="Recall")
     ax.plot(thresholds, prec, marker="s", label="Precision")
     ax.axhline(y_test.mean(), linestyle="--", color="grey", label="Share of severe accidents")
     ax.set_title(name)
     ax.set_xlabel("Decision threshold")
+
+# Label and legend on the first panel only
 axes[0].set_ylabel("Score")
 axes[0].legend()
 plt.tight_layout()
@@ -386,19 +432,28 @@ plt.show()
 # (cross-validated predictions on the training set); then it is applied once to the test set.
 # The target is a judgment call: a lower threshold misses fewer severe accidents but raises more false alarms.
 target_recall = 0.70
+candidate_thresholds = np.arange(0.05, 0.96, 0.01)
 
 rows = []
 for name, model, proba_test in [("Logistic regression", logreg, proba_log), ("Random forest", rf, proba_rf)]:
+    # Cross-validated probabilities on the training set
+    # (each accident is predicted by a model that did not see it)
     proba_cv = cross_val_predict(model, X_train, y_train, cv=5, method="predict_proba")[:, 1]
-    candidates = np.arange(0.05, 0.96, 0.01)
-    ok = [t for t in candidates if recall_score(y_train, proba_cv >= t) >= target_recall]
-    t_star = max(ok)
-    pred = proba_test >= t_star
+
+    # The highest threshold whose recall on the training set reaches the target
+    reaching_target = [t for t in candidate_thresholds
+                       if recall_score(y_train, proba_cv >= t) >= target_recall]
+    chosen_threshold = max(reaching_target)
+
+    # Apply this threshold once to the test set
+    pred = proba_test >= chosen_threshold
     tn, fp, fn, tp = confusion_matrix(y_test, pred).ravel()
-    rows.append({"Model": name, "Threshold": f"{t_star:.2f}",
+
+    rows.append({"Model": name, "Threshold": f"{chosen_threshold:.2f}",
                  "Recall (severe)": f"{recall_score(y_test, pred):.3f}",
                  "Precision (severe)": f"{precision_score(y_test, pred):.3f}",
                  "Severe caught": tp, "Severe missed": fn, "False alarms": fp})
+
 display(Markdown(md_table(pd.DataFrame(rows))))
 ```
 
@@ -447,7 +502,7 @@ It is mainly darkness that relates to the way accidents happen (@fig-type-condit
 
 The exploratory analysis already showed that severity varies strongly with the type of accident, from 22.8% for rear-end collisions to 45.6% for skidding or self-accidents (@fig-type-severity). It also varies with the road users involved: 38.2% of the accidents with a two-wheeler are severe or fatal, against 23.4% without one. The models confirm the importance of these factors, but also show their limits. A model that always predicts a light accident reaches 65.9% accuracy without ever detecting a severe one, so we evaluated our models mainly on recall and AUC.
 
-On the test set, the logistic regression reaches an AUC of 0.63 (recall 0.49) and the random forest an AUC of 0.62 (recall 0.58), and neither is clearly better (@tbl-model-comparison). With a threshold of 0.44, the logistic regression detects 73% of the severe accidents, but at the cost of about 1.5 false alarms for each severe accident found (@tbl-threshold). The highest odds ratios belong to skidding or self-accidents (2.90), head-on collisions (2.49), bicycles (2.14) and motorcycles (1.99), whereas darkness shows no detectable association with severity (OR = 0.95, p = 0.54). Severity can therefore only be partly anticipated. Our models help to identify risk factors, but not to predict the outcome of an individual accident. The importance of motorcyclists and bicyclists in our models is partly in line with studies of vulnerable road users, where motorcyclists are the most exposed to severe outcomes, followed by pedestrians and bicyclists [@komol2021] although in our data the odds are similar for bicycles and motorcycles. Pedestrians, however, do not stand out in our data: 34.6% of the accidents involving a pedestrian are severe or fatal, against 34.1% of the others, and their odds ratio is not significant. We cannot explain this difference with our data.
+On the test set, the logistic regression reaches an AUC of 0.63 (recall 0.49) and the random forest an AUC of 0.62 (recall 0.58), and neither is clearly better (@tbl-model-comparison). With a threshold of 0.44, the logistic regression detects 73% of the severe accidents, but at the cost of about 1.5 false alarms for each severe accident found (@tbl-threshold). The highest odds ratios belong to skidding or self-accidents (2.90), head-on collisions (2.49), bicycles (2.14) and motorcycles (1.99), whereas darkness shows no detectable association with severity (OR = 0.95, p = 0.54). Severity can therefore only be partly anticipated. Our models help to identify risk factors, but not to predict the outcome of an individual accident. The importance of motorcyclists and bicyclists in our models is partly in line with studies of vulnerable road users, where motorcyclists are the most exposed to severe outcomes, followed by pedestrians and bicyclists [@komol2021], although in our data the odds are similar for bicycles and motorcycles. Pedestrians, however, do not stand out in our data: 34.6% of the accidents involving a pedestrian are severe or fatal, against 34.1% of the others, and their odds ratio is not significant. We cannot explain this difference with our data.
 
 ### Main Research Question: Which factors are associated with the frequency and severity of injury-related road traffic accidents in the Canton of Geneva between 2023 and 2025?
 

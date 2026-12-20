@@ -65,35 +65,51 @@ The weather variables are averages of several days, as explained in @sec-wrangli
 The three sources do not have the same format, so each of them had to be loaded in a specific way. The accident file has an extra title line above the column names, which we skipped when reading it (the file has 267,761 rows and 36 columns). The weather file uses semicolons as separators (52,608 rows and 36 columns) and its timestamp is written as day.month.year hour:minute, so we converted it to a date format by specifying this pattern. The speed-limit dataset was read as a geographic file (13,424 rows) and not as a table. The raw files are stored in the folder `data/raw` and are never modified; the accident file is compressed (`.csv.gz`) because of its size, and pandas reads it directly.
 
 ```{python}
-#| label: load-accidents
+#| label: setup
 
+# Libraries
 import numpy as np
 import pandas as pd
 import geopandas as gpd
 from IPython.display import display, Markdown
 from quarto_runtime import project_root
 
+# Folder of the raw files (they are never modified)
+raw_dir = project_root / "data" / "raw"
+
 
 def md_table(df, index=False):
     """Turn a DataFrame into a Markdown table (works in HTML, PDF and Word)."""
-    d = df.reset_index() if index else df
-    header = "| " + " | ".join(str(c) for c in d.columns) + " |"
-    line = "|" + "|".join(["---"] * len(d.columns)) + "|"
-    rows = ["| " + " | ".join(str(v).replace("|", "\\|") for v in r) + " |"
-            for r in d.itertuples(index=False)]
-    return "\n".join([header, line] + rows)
+    table = df.reset_index() if index else df
 
+    # First line: the column names, then the separator line
+    header = "| " + " | ".join(str(col) for col in table.columns) + " |"
+    separator = "|" + "|".join(["---"] * len(table.columns)) + "|"
 
-raw_dir = project_root / "data" / "raw"
+    # One line per row (a "|" inside a cell would break the table, so we escape it)
+    rows = []
+    for row in table.itertuples(index=False):
+        cells = [str(value).replace("|", "\\|") for value in row]
+        rows.append("| " + " | ".join(cells) + " |")
+
+    return "\n".join([header, separator] + rows)
+```
+
+```{python}
+#| label: load-accidents
 
 # Loading the accident data (the first row of the file is a title, so we skip it)
 accidents_raw = pd.read_csv(raw_dir / "RoadTrafficAccidentLocations.csv.gz", skiprows=1)
 
+# Size of the file and types of the columns
 print("Dataset shape:", accidents_raw.shape[0], "rows ×", accidents_raw.shape[1], "columns")
 print("\nData types (number of columns of each type):", accidents_raw.dtypes.astype(str).value_counts().to_dict())
+
+# First rows, for a few columns only
+columns_preview = ["AccidentType_en", "AccidentSeverityCategory_en", "RoadType_en",
+                   "AccidentYear", "AccidentWeekDay_en", "AccidentHour"]
 print("\nFirst 5 rows (a few columns):")
-display(Markdown(md_table(accidents_raw[["AccidentType_en", "AccidentSeverityCategory_en", "RoadType_en",
-                                          "AccidentYear", "AccidentWeekDay_en", "AccidentHour"]].head())))
+display(Markdown(md_table(accidents_raw[columns_preview].head())))
 ```
 
 ```{python}
@@ -102,26 +118,34 @@ display(Markdown(md_table(accidents_raw[["AccidentType_en", "AccidentSeverityCat
 # Loading the weather data (the columns are separated by semicolons)
 meteo_raw = pd.read_csv(raw_dir / "MeteoSwiss_data_Hourly.csv", sep=";")
 
+# Size of the file and types of the columns
 print("Dataset shape:", meteo_raw.shape[0], "rows ×", meteo_raw.shape[1], "columns")
 print("\nData types (number of columns of each type):", meteo_raw.dtypes.astype(str).value_counts().to_dict())
+
+# First rows, for the columns that we keep
+columns_preview = ["station_abbr", "reference_timestamp", "tre200h0", "rre150h0",
+                   "ure200h0", "fu3010h0", "sre000h0"]
 print("\nFirst 5 rows (the columns that we keep):")
-display(Markdown(md_table(meteo_raw[["station_abbr", "reference_timestamp", "tre200h0", "rre150h0",
-                                      "ure200h0", "fu3010h0", "sre000h0"]].head())))
+display(Markdown(md_table(meteo_raw[columns_preview].head())))
 ```
 
 ```{python}
 #| label: load-speed
 
-# Loading the speed-limit data (SITG): a geographic file, not a simple table.
-# It works with the zip file or with the folder (some computers unzip the download automatically)
+# Loading the speed-limit data (SITG)that is a geographic file
+# We use the zip file, or the unzipped folder (some computers unzip the download automatically)
 speed_path = raw_dir / "OTC_LIMITATIONS_VITESSE-SHP.zip"
 if not speed_path.exists():
     speed_path = raw_dir / "OTC_LIMITATIONS_VITESSE-SHP"
+
 speed_raw = gpd.read_file(str(speed_path))
 
+# Size of the file and types of the columns
 print("Dataset shape:", speed_raw.shape[0], "rows ×", speed_raw.shape[1], "columns")
 print("\nData types:")
 print(speed_raw.dtypes)
+
+# First rows (the geometry column is too long to display)
 print("\nFirst 5 rows (without the geometry):")
 display(Markdown(md_table(speed_raw.drop(columns="geometry").head())))
 ```
@@ -135,7 +159,8 @@ Regarding the **accident data**, we kept only the English labels of the variable
 ```{python}
 #| label: wrangle-accidents
 
-# Keep only the English variables that we need (the ID is kept for now to check duplicates)
+# Step 1: keep only the English variables that we need
+# (the ID is kept for now to check duplicates)
 columns_to_keep = [
     "AccidentUID", "AccidentType_en", "AccidentSeverityCategory_en",
     "AccidentInvolvingPedestrian", "AccidentInvolvingBicycle", "AccidentInvolvingMotorcycle",
@@ -144,31 +169,42 @@ columns_to_keep = [
     "AccidentLocation_CHLV95_E", "AccidentLocation_CHLV95_N",
 ]
 accidents = accidents_raw[columns_to_keep].copy()
+
 print("Accidents in the Canton of Geneva, 2011-2025:", (accidents["CantonCode"] == "GE").sum())
 
-# Geneva only, years 2023 to 2025
-accidents = accidents[(accidents["CantonCode"] == "GE") & (accidents["AccidentYear"].between(2023, 2025))]
+
+# Step 2: keep Geneva only, years 2023 to 2025
+is_geneva = accidents["CantonCode"] == "GE"
+is_2023_to_2025 = accidents["AccidentYear"].between(2023, 2025)
+accidents = accidents[is_geneva & is_2023_to_2025]
+
 print("Accidents in Geneva, 2023-2025:", accidents.shape[0])
 print("Per year:", accidents["AccidentYear"].value_counts().sort_index().to_dict())
 
-# Remove white spaces in the text columns (cells with only spaces become missing values)
+
+# Step 3: remove white spaces in the text columns
+# (cells with only spaces become missing values)
 text_columns = accidents.select_dtypes(include=["object", "string"]).columns
 for col in text_columns:
     accidents[col] = accidents[col].str.strip()
     accidents[col] = accidents[col].replace("", pd.NA)
 
-# Missing values: we keep the numbers for the table of section "Spotting Mistakes and Missing Data"
+
+# Step 4: missing values
+# We keep the numbers for the table of section "Spotting Mistakes and Missing Data"
 acc_rows_checked = len(accidents)
 acc_missing = int(accidents.isna().sum().sum())
 accidents = accidents.dropna()
 
-# Duplicates: all the IDs are unique, so no accident is counted twice
+
+# Step 5: duplicates (all the IDs are unique, so no accident is counted twice)
 print("Duplicated IDs:", accidents["AccidentUID"].duplicated().sum())
 accidents = accidents.drop_duplicates(subset="AccidentUID")
 accidents = accidents.drop(columns="AccidentUID")
 
-# Shorter names
-accidents = accidents.rename(columns={
+
+# Step 6: shorter names
+short_names = {
     "AccidentType_en": "AccidentType",
     "AccidentSeverityCategory_en": "SeverityCategory",
     "AccidentInvolvingPedestrian": "Pedestrian",
@@ -181,9 +217,12 @@ accidents = accidents.rename(columns={
     "AccidentHour": "Hour",
     "AccidentLocation_CHLV95_E": "E",
     "AccidentLocation_CHLV95_N": "N",
-}).reset_index(drop=True)
+}
+accidents = accidents.rename(columns=short_names).reset_index(drop=True)
 
-# Severity: an ordinal level (for visualizations) and a binary target (for the classification)
+
+# Step 7: severity as an ordinal level (for visualizations)
+# and as a binary target (for the classification)
 severity_order = {
     "Accident with light injuries": 1,
     "Accident with severe injuries": 2,
@@ -202,9 +241,11 @@ Regarding the **weather data**, five variables were selected and renamed: temper
 
 weather_variables = ["temperature", "precipitation", "humidity", "wind_speed", "sunshine"]
 
-# Keep the five variables and give them clear names
+# Keep the station, the timestamp and the five variables
 meteo = meteo_raw[["station_abbr", "reference_timestamp", "tre200h0", "rre150h0",
                    "ure200h0", "fu3010h0", "sre000h0"]].copy()
+
+# Give them clear names
 meteo = meteo.rename(columns={
     "reference_timestamp": "datetime",
     "tre200h0": "temperature",
@@ -214,21 +255,22 @@ meteo = meteo.rename(columns={
     "sre000h0": "sunshine",
 })
 
-# The timestamp is written as day.month.year hour:minute
-# MeteoSwiss timestamps are in UTC and mark the END of each hourly interval
+# Timestamp: MeteoSwiss times are in UTC and mark the END of each hourly interval
 # (e.g. 16:00 covers 15:10 to 16:00). We convert them to Swiss local time, like the
 # accidents, then go back one hour to get the start of the hour.
-meteo["datetime"] = (pd.to_datetime(meteo["datetime"], format="%d.%m.%Y %H:%M")
-                     .dt.tz_localize("UTC")
-                     .dt.tz_convert("Europe/Zurich")
-                     - pd.Timedelta(hours=1))
+meteo["datetime"] = pd.to_datetime(meteo["datetime"], format="%d.%m.%Y %H:%M")   # text -> date
+meteo["datetime"] = meteo["datetime"].dt.tz_localize("UTC")                      # these times are UTC
+meteo["datetime"] = meteo["datetime"].dt.tz_convert("Europe/Zurich")             # Swiss local time
+meteo["datetime"] = meteo["datetime"] - pd.Timedelta(hours=1)                    # start of the hour
 
-# New columns (same names as in the accident data) and years 2023 to 2025
+# New columns (same names as in the accident data)
 meteo["Year"] = meteo["datetime"].dt.year
 meteo["Month"] = meteo["datetime"].dt.month
 meteo["Hour"] = meteo["datetime"].dt.hour
 meteo["WeekDay"] = meteo["datetime"].dt.day_name()
-meteo = meteo[(meteo["Year"] >= 2023) & (meteo["Year"] <= 2025)].reset_index(drop=True)
+
+# Keep the years 2023 to 2025
+meteo = meteo[meteo["Year"].between(2023, 2025)].reset_index(drop=True)
 
 # Missing values: we keep the numbers for the table of section "Spotting Mistakes and Missing Data"
 met_rows_checked = len(meteo)
@@ -288,14 +330,18 @@ sun_times = {
     5: (6.03, 21.02),   6: (5.72, 21.47),   7: (5.97, 21.38),   8: (6.57, 20.73),
     9: (7.22, 19.78),  10: (7.87, 18.82),  11: (7.60, 17.05),  12: (8.18, 16.82),
 }
-sunrise = accidents_meteo["Month"].map(lambda m: sun_times[m][0])
-sunset = accidents_meteo["Month"].map(lambda m: sun_times[m][1])
+
+# Sunrise and sunset of the month of each accident ([0] = sunrise, [1] = sunset)
+sunrise = accidents_meteo["Month"].map(lambda month: sun_times[month][0])
+sunset = accidents_meteo["Month"].map(lambda month: sun_times[month][1])
 
 # Middle of the hour slot (Hour = 17 means 17h-18h, so 17.5)
 middle_of_hour = accidents_meteo["Hour"] + 0.5
 
 # dark = 1 if the middle of the hour is before sunrise or after sunset
-accidents_meteo["dark"] = ((middle_of_hour < sunrise) | (middle_of_hour > sunset)).astype(int)
+is_dark = (middle_of_hour < sunrise) | (middle_of_hour > sunset)
+accidents_meteo["dark"] = is_dark.astype(int)
+
 print("Accidents in daylight (0) and in the dark (1):", accidents_meteo["dark"].value_counts().to_dict())
 ```
 
@@ -316,17 +362,23 @@ accidents_meteo = accidents_meteo.rename(columns={"AccidentTypeGrouped": "Accide
 print(accidents_meteo["RoadType"].value_counts().to_dict())
 ```
 
-Finally, in order to create **geographic maps** that show where each accident happened, the LV95 coordinates of the raw accident dataset (FEDRO) were converted to latitude and longitude with the approximate formulas of the Swiss Federal Office of Topography [@swisstopo2016], the Swiss Federal Office of Topography, so that the accidents could be shown on interactive maps. Each accident was then matched to the nearest zone of the SITG speed-limit dataset within 20 m, which gave the "SpeedLimit" variable.
+Finally, in order to create **geographic maps** that show where each accident happened, the LV95 coordinates of the raw accident dataset (FEDRO) were converted to latitude and longitude with the approximate formulas published by swisstopo, the Swiss Federal Office of Topography [@swisstopo2016], so that the accidents could be shown on interactive maps. Each accident was then matched to the nearest zone of the SITG speed-limit dataset within 20 m, which gave the "SpeedLimit" variable.
 
 ```{python}
 #| label: coordinates
 
-# Swiss coordinates (LV95) to latitude / longitude (approximate formulas of swisstopo)
-y = (accidents_meteo["E"] - 2600000) / 1000000
-x = (accidents_meteo["N"] - 1200000) / 1000000
-accidents_meteo["lon"] = (2.6779094 + 4.728982*y + 0.791484*y*x + 0.1306*y*x**2 - 0.0436*y**3) * 100/36
-accidents_meteo["lat"] = (16.9023892 + 3.238272*x - 0.270978*y**2 - 0.002528*x**2
-                          - 0.0447*y**2*x - 0.0140*x**3) * 100/36
+# Swiss coordinates (LV95) to latitude / longitude
+# (approximate formulas of swisstopo, in which y_aux and x_aux are auxiliary values in millions of meters)
+y_aux = (accidents_meteo["E"] - 2600000) / 1000000
+x_aux = (accidents_meteo["N"] - 1200000) / 1000000
+
+# The formulas give units of 10000 seconds of arc: "* 100/36" converts them to degrees
+lon_10000_seconds = 2.6779094 + 4.728982*y_aux + 0.791484*y_aux*x_aux + 0.1306*y_aux*x_aux**2 - 0.0436*y_aux**3
+lat_10000_seconds = (16.9023892 + 3.238272*x_aux - 0.270978*y_aux**2 - 0.002528*x_aux**2
+                     - 0.0447*y_aux**2*x_aux - 0.0140*x_aux**3)
+
+accidents_meteo["lon"] = lon_10000_seconds * 100 / 36
+accidents_meteo["lat"] = lat_10000_seconds * 100 / 36
 ```
 
 ```{python}
@@ -370,17 +422,21 @@ The next step was to remove the white spaces in the text columns and to check fo
 #| label: tbl-missing
 #| tbl-cap: "Missing values in the datasets"
 
+# Number of rows checked and of missing values in each dataset
+rows_checked = [acc_rows_checked, met_rows_checked, len(accidents_meteo)]
+speed_missing = int(accidents_meteo["SpeedLimit"].isna().sum())
+
 table_missing = pd.DataFrame({
     "Dataset": ["Accidents (Geneva, 2023-2025)",
                 "Weather (GVE, 2023-2025), 5 variables",
                 "Final dataset, SpeedLimit"],
-    "Rows checked": [f"{v:,}" for v in [acc_rows_checked, met_rows_checked, len(accidents_meteo)]],
-    "Missing values": [acc_missing, met_missing, int(accidents_meteo["SpeedLimit"].isna().sum())],
+    "Rows checked": [f"{n:,}" for n in rows_checked],   # thousands separator: 3,635
+    "Missing values": [acc_missing, met_missing, speed_missing],
 })
 display(Markdown(md_table(table_missing)))
 
 # Numbers used in the text below
-n_no_speed = int(accidents_meteo["SpeedLimit"].isna().sum())
+n_no_speed = speed_missing
 n_motorway = int((accidents_meteo["RoadType"] == "Motorway").sum())
 n_other_no_speed = n_no_speed - n_motorway
 ```
@@ -404,22 +460,36 @@ Finally, the weather variables have no **outliers** in the sense of impossible v
 ```{python}
 #| label: anomaly-checks
 #| output: false
-# Numbers quoted in the paragraphs above
-slots = accidents_meteo.groupby(["Year", "Month", "WeekDay", "Hour"]).size()
-shared = slots[slots > 1]
-print("Accidents:", len(accidents_meteo))
-print("Distinct time slots:", len(slots))
-print("Slots with more than one accident:", len(shared))
-print("Accidents in these slots:", shared.sum(), f"({shared.sum() / len(accidents_meteo):.1%})")
-print(f'Accidents labeled "Rain" (average precipitation > 0): {(accidents_meteo["precipitation"] > 0).mean():.1%}')
-print("Daylight accidents with no sunshine in their slot:", ((accidents_meteo["sunshine"] == 0) & (accidents_meteo["dark"] == 0)).sum())
-same = ["SeverityCategory", "Pedestrian", "Bicycle", "Motorcycle", "Year", "Month", "WeekDay", "Hour", "RoadType", "AccidentType"]
-print("Accidents sharing all characteristics with another one (location ignored):", accidents_meteo.duplicated(subset=same, keep=False).sum())
+# This cell prints the numbers quoted in the paragraphs above (the output is hidden)
 
-# Share of rainy hours in 2023-2025 (hourly MeteoSwiss file, converted to Swiss local time as in the Data section)
-hours = pd.read_csv(project_root / "data" / "raw" / "MeteoSwiss_data_Hourly.csv", sep=";")
-time = pd.to_datetime(hours["reference_timestamp"], format="%d.%m.%Y %H:%M").dt.tz_localize("UTC").dt.tz_convert("Europe/Zurich") - pd.Timedelta(hours=1)
-hours = hours[(time.dt.year >= 2023) & (time.dt.year <= 2025)]
-print("Hourly observations 2023-2025:", len(hours))
-print(f'Share of hours with rain: {(hours["rre150h0"] > 0).mean():.1%}')
+# 1. Accidents that share a time slot also share the same weather
+accidents_per_slot = accidents_meteo.groupby(["Year", "Month", "WeekDay", "Hour"]).size()
+shared_slots = accidents_per_slot[accidents_per_slot > 1]
+n_accidents_in_shared_slots = shared_slots.sum()
+
+print("Accidents:", len(accidents_meteo))
+print("Distinct time slots:", len(accidents_per_slot))
+print("Slots with more than one accident:", len(shared_slots))
+print("Accidents in these slots:", n_accidents_in_shared_slots,
+      f"({n_accidents_in_shared_slots / len(accidents_meteo):.1%})")
+
+# 2. Accidents labeled "Rain" (the average precipitation of their slot is above 0)
+share_rain = (accidents_meteo["precipitation"] > 0).mean()
+print(f'Accidents labeled "Rain" (average precipitation > 0): {share_rain:.1%}')
+
+# 3. Daylight accidents whose slot has no sunshine (the problem of our first day/night definition)
+no_sunshine = accidents_meteo["sunshine"] == 0
+in_daylight = accidents_meteo["dark"] == 0
+print("Daylight accidents with no sunshine in their slot:", (no_sunshine & in_daylight).sum())
+
+# 4. Accidents with exactly the same characteristics (the location is ignored)
+characteristic_columns = ["SeverityCategory", "Pedestrian", "Bicycle", "Motorcycle",
+                          "Year", "Month", "WeekDay", "Hour", "RoadType", "AccidentType"]
+n_same_characteristics = accidents_meteo.duplicated(subset=characteristic_columns, keep=False).sum()
+print("Accidents sharing all characteristics with another one (location ignored):", n_same_characteristics)
+
+# 5. Share of rainy hours in 2023-2025 (all the hourly observations, in Swiss local time)
+share_rainy_hours = (meteo["precipitation"] > 0).mean()
+print("Hourly observations 2023-2025:", len(meteo))
+print(f"Share of hours with rain: {share_rainy_hours:.1%}")
 ```
