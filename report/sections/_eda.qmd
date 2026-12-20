@@ -176,7 +176,7 @@ severity_colors = {"Light": "lightblue", "Severe or fatal": "tab:blue"}
 weather_vars = ["temperature", "humidity", "wind_speed", "sunshine"]
 ```
 
-### Time: when do accidents happen?
+### Time: when do accidents happen? {#sec-eda-time}
 The univariate part showed the number of accidents by weekday and by hour separately. In @fig-weekday-hour, we combine the two, to see whether the daily pattern is the same every day of the week.
 
 ```{python}
@@ -303,6 +303,19 @@ plt.ylabel("% of accidents of the month")
 plt.legend(title="", loc="lower left", bbox_to_anchor=(1.01, 0))
 plt.tight_layout()
 plt.show()
+```
+
+```{python}
+#| label: eda-check-users-month
+#| output: false
+
+# Numbers quoted in the text below
+# % of the accidents of each month that involve a bicycle, a motorcycle or a pedestrian
+users_by_month = accidents_meteo.groupby("Month")[["Bicycle", "Motorcycle", "Pedestrian"]].mean() * 100
+print(users_by_month.round(1))
+
+# Lowest and highest share of each road user over the year
+print(users_by_month.round(1).agg(["min", "max"]))
 ```
 
 The share of accidents involving a bicycle goes from 21.5% in December to 38.5% in August, while the share involving a pedestrian is higher in winter (18.3% in January) than in summer (8.4% in July). Motorcycles stay between 35.6% and 48.9% all year. In the summer, there are probably more cyclists on the road, and in the winter more pedestrians relative to the other users, but we do not have data on the number of people traveling, so we cannot say if the risk changes.
@@ -638,7 +651,7 @@ print(f"n = {len(sp)}, chi-square p = {p:.4f}, Cramér's V = {v:.3f}")
 
 The share of severe or fatal accidents is 33.7% on roads limited to 30 km/h or less (380 accidents), 33.7% on roads limited to 40-50 km/h (2,424 accidents) and 37.9% on roads limited to 60-80 km/h (593 accidents). The higher share on the faster roads goes in the direction we expected, but the difference is small and not statistically significant (chi-square test, p = 0.138; Cramér's V = 0.034). We do not know how many vehicles drive on each type of road, so we cannot compare the risk of the roads, only the severity of the accidents that happened there. In this part, the road user and the type of accident are therefore more closely related to severity than the road type or the speed limit.
 
-### Weather and light: under which conditions do accidents happen?
+### Weather and light: under which conditions do accidents happen? {#sec-eda-weather}
 We now examine whether external conditions, such as the weather and the darkness, are associated with the frequency, the severity and the type of accidents. We start with an overview of the weather variables: @fig-correlation shows the correlations between the weather variables, the darkness, the hour and the severity.
 
 ```{python}
