@@ -19,9 +19,29 @@ We study the injury-related road accidents of the Canton of Geneva between 2023 
 
 ## How to reproduce the report
 
-1. Install the packages: `pip install -r requirements.txt`
-2. Install [Quarto](https://quarto.org)
-3. From the root of the project, run: `quarto render report/report.qmd`
+We used Python 3.15.2 (any recent Python 3.x should work).
+
+1. Create and activate a Python virtual environment (`.venv` is ignored in `.gitignore`).
+
+   macOS / Linux:
+   ```
+   python3 -m venv .venv
+   source .venv/bin/activate
+   ```
+
+   Windows (PowerShell):
+   ```
+   python -m venv .venv
+   .venv\Scripts\Activate.ps1
+   ```
+
+2. Install the packages: `pip install -r requirements.txt`
+3. Install [Quarto](https://quarto.org).
+4. From the root of the project, with the virtual environment still activated (so that Quarto uses its Python and Jupyter kernel), run:
+   ```
+   quarto render report/report.qmd
+   ```
+   The report is created as `report/report.html`.
 
 ## Data sources
 
